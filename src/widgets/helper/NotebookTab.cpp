@@ -45,6 +45,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <chrono>
 
 using namespace Qt::StringLiterals;
 
@@ -270,7 +271,7 @@ NotebookTab::NotebookTab(Notebook *notebook)
     this->positionChangedAnimation_.setEasingCurve(
         QEasingCurve(QEasingCurve::InCubic));
 
-    this->hoverWithoutEnterCheck_.setInterval(100);
+    this->hoverWithoutEnterCheck_.setInterval(std::chrono::milliseconds(100));
     QObject::connect(
         &this->hoverWithoutEnterCheck_, &QTimer::timeout, this, [this] {
             if (!this->isVisible() ||
