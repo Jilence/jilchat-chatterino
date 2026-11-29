@@ -90,6 +90,7 @@
 #include <QBuffer>
 #include <QClipboard>
 #include <QColor>
+#include <QCursor>
 #include <QDate>
 #include <QDateTime>
 #include <QDebug>
@@ -109,6 +110,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
@@ -2755,6 +2757,25 @@ void ChannelView::initializeScrollbar()
         {
             this->performLayout(true);
             this->queueUpdate();
+            // The messages moved under a resting cursor: what it is on now
+            // gets the tooltip (or none), not what it was on before
+            if (this->tooltipWidget_->isVisible())
+            {
+                const auto global = QCursor::pos();
+                const auto local = this->mapFromGlobal(global);
+                if (this->rect().contains(local))
+                {
+                    QMouseEvent move(QEvent::MouseMove, QPointF(local),
+                                     QPointF(global), Qt::NoButton,
+                                     QApplication::mouseButtons(),
+                                     QApplication::keyboardModifiers());
+                    this->mouseMoveEvent(&move);
+                }
+                else
+                {
+                    this->tooltipWidget_->hide();
+                }
+            }
         }
         else
         {
