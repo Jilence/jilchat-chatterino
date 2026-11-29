@@ -1,0 +1,1 @@
+- Fixed Tabs not lighting up when the mouse moved over them quickly, or staying lit after it left.

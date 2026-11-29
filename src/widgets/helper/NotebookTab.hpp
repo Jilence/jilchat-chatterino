@@ -14,6 +14,7 @@
 #include <QColor>
 #include <QMenu>
 #include <QPropertyAnimation>
+#include <QTimer>
 
 #include <memory>
 #include <unordered_map>
@@ -192,6 +193,14 @@ private:
     bool isFirstVisible_{};
     bool isLastVisible_{};
     bool mouseOver_{};
+    /// Qt sometimes sends a tab mouse moves but no enter event (moving
+    /// quickly from one tab to the next), so it didn't light up. Such a
+    /// move counts as entering; Qt then sends no leave event either, so
+    /// while hovered that way the cursor is checked until it is gone.
+    QTimer hoverWithoutEnterCheck_;
+    /// The other way round, Qt can also move on to the next tab without
+    /// the leave event for the last: the tabs the cursor left are told.
+    void leaveOtherTabs();
     bool mouseDown_{};
     bool mouseOverX_{};
     bool mouseDownX_{};
