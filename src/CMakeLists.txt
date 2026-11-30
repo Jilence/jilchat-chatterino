@@ -94,6 +94,8 @@ set(SOURCE_FILES
         controllers/commands/builtin/kick/KickRawEvent.hpp
         controllers/commands/builtin/kick/ModerationActions.cpp
         controllers/commands/builtin/kick/ModerationActions.hpp
+        controllers/commands/builtin/jiltv/Developer.cpp
+        controllers/commands/builtin/jiltv/Developer.hpp
         controllers/commands/builtin/seventv/Presence.cpp
         controllers/commands/builtin/seventv/Presence.hpp
         controllers/commands/builtin/twitch/AddModerator.cpp

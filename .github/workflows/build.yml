@@ -85,13 +85,23 @@ jobs:
           persist-credentials: false
 
       - name: Install system dependencies
+        # Ubuntu's mirrors sometimes answer 503 or drop connections for a few
+        # minutes: apt retries each download, and the whole install is tried
+        # again after a pause before the job fails.
         run: |
-          sudo apt-get update
           PACKAGES="cmake g++ git pkg-config libboost-dev libnotify-dev libssl-dev libsecret-1-dev hunspell libhunspell-dev file fuse libfuse2 patchelf nasm meson ninja-build curl xz-utils"
           if [ "${{ matrix.os }}" = "ubuntu-24.04" ] || [ "${{ matrix.os }}" = "ubuntu-26.04" ]; then
             PACKAGES="$PACKAGES libboost-json-dev"
           fi
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends $PACKAGES
+          APT_OPTS="-o Acquire::Retries=5 -o Acquire::http::Timeout=60"
+          for attempt in 1 2 3; do
+            if sudo apt-get $APT_OPTS update && sudo DEBIAN_FRONTEND=noninteractive apt-get $APT_OPTS install -y --no-install-recommends $PACKAGES; then
+              exit 0
+            fi
+            echo "apt failed (attempt $attempt), retrying in $((attempt * 30))s"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       # libvpx, libwebm, libyuv and ffmpeg for the video backgrounds of themes
       - name: Cache video dependencies

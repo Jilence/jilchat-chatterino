@@ -22,6 +22,7 @@
 #include "util/PostToThread.hpp"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -253,6 +254,38 @@ void Jiltv::updatePhases()
     }
 }
 
+namespace {
+
+/// A catalog badge entry as an emote; `label` is the tooltip's last line.
+EmotePtr makeBadge(const QJsonObject &b, const QString &cdn,
+                   const QString &label)
+{
+    const auto id = b.value("id").toString();
+    const auto image = b.value("data").toObject().value("image").toString();
+    const Url url{cdn + QStringLiteral("/badges/") + image};
+    const QSize base(18, 18);
+    auto tooltip = b.value("name").toString().toHtmlEscaped();
+    if (const auto r = rarityName(b.value("r").toString()); !r.isEmpty())
+    {
+        tooltip += QStringLiteral(" (") + r + QStringLiteral(")");
+    }
+    tooltip += QStringLiteral("<br>") + label;
+    return std::make_shared<const Emote>(Emote{
+        .name = EmoteName{QStringLiteral("jiltv:") + id},
+        .images =
+            ImageSet{
+                Image::fromAutoscaledUrl(url, 18),
+                Image::fromUrl(url, 0.5, base * 2),
+                Image::fromUrl(url, 0.25, base * 4),
+            },
+        .tooltip = Tooltip{tooltip},
+        .homePage = Url{WEB_URL},
+        .id = EmoteId{id},
+    });
+}
+
+}  // namespace
+
 void Jiltv::applyCatalog(const QJsonObject &root)
 {
     const auto cdn = root.value("cdn").toString();
@@ -286,26 +319,7 @@ void Jiltv::applyCatalog(const QJsonObject &root)
         {
             continue;
         }
-        const Url url{cdn + QStringLiteral("/badges/") + image};
-        const QSize base(18, 18);
-        auto tooltip = b.value("name").toString().toHtmlEscaped();
-        if (const auto r = rarityName(b.value("r").toString()); !r.isEmpty())
-        {
-            tooltip += QStringLiteral(" (") + r + QStringLiteral(")");
-        }
-        tooltip += QStringLiteral("<br>JilTV Badge");
-        badges[id] = std::make_shared<const Emote>(Emote{
-            .name = EmoteName{QStringLiteral("jiltv:") + id},
-            .images =
-                ImageSet{
-                    Image::fromAutoscaledUrl(url, 18),
-                    Image::fromUrl(url, 0.5, base * 2),
-                    Image::fromUrl(url, 0.25, base * 4),
-                },
-            .tooltip = Tooltip{tooltip},
-            .homePage = Url{WEB_URL},
-            .id = EmoteId{id},
-        });
+        badges[id] = makeBadge(b, cdn, QStringLiteral("JilTV Badge"));
     }
 
     // Frames are square, transparent in the middle, and drawn at 120 % of
@@ -572,6 +586,16 @@ void Jiltv::prefetch(const QString &login, const QString &channel)
 std::shared_ptr<Paint> Jiltv::paint(const QString &login,
                                     const QString &channel)
 {
+    if (this->previewsActive_.load(std::memory_order_relaxed) &&
+        !channel.isEmpty())
+    {
+        const std::scoped_lock lock(this->mutex_);
+        if (const auto it = this->previews_.find(channel.toLower());
+            it != this->previews_.end() && it->second.paint)
+        {
+            return it->second.paint;
+        }
+    }
     const auto w = this->worn(login, channel);
     if (!w || w->paint.isEmpty())
     {
@@ -637,6 +661,16 @@ EmotePtr Jiltv::badge(const QString &login, const QString &channel)
     {
         return nullptr;
     }
+    if (this->previewsActive_.load(std::memory_order_relaxed) &&
+        !channel.isEmpty())
+    {
+        const std::scoped_lock lock(this->mutex_);
+        if (const auto it = this->previews_.find(channel.toLower());
+            it != this->previews_.end() && it->second.badge)
+        {
+            return it->second.badge;
+        }
+    }
     const auto w = this->worn(login, channel);
     if (!w || w->badge.isEmpty())
     {
@@ -645,6 +679,215 @@ EmotePtr Jiltv::badge(const QString &login, const QString &channel)
     const std::scoped_lock lock(this->mutex_);
     const auto it = this->badges_.find(w->badge);
     return it == this->badges_.end() ? nullptr : it->second;
+}
+
+// --- developer previews ---
+
+void Jiltv::setPreview(const QString &channel, const QString &link,
+                       std::function<void(bool, const QString &)> done)
+{
+    if (!this->previewTimerWired_)
+    {
+        // Qt::UniqueConnection doesn't work with lambdas (the connect fails
+        // and the timer ticks for nothing), so wire it exactly once.
+        this->previewTimerWired_ = true;
+        this->previewTimer_.setInterval(3000);
+        QObject::connect(&this->previewTimer_, &QTimer::timeout,
+                         &this->previewTimer_, [this] {
+                             this->refreshPreviews();
+                         });
+    }
+    if (!this->previewTimer_.isActive())
+    {
+        this->previewTimer_.start();
+    }
+    this->fetchPreview(channel.toLower(), link.trimmed(), std::move(done));
+}
+
+void Jiltv::fetchPreview(const QString &key, const QString &link,
+                         std::function<void(bool, const QString &)> done)
+{
+    // A full link is used as it is (it may point at a local server); a bare
+    // token goes to the configured API.
+    QUrl url(link);
+    if (!link.startsWith(QStringLiteral("http")))
+    {
+        url = QUrl(this->apiUrl() + QStringLiteral("/v1/cosmetics/preview/") +
+                   link.section('/', -1));
+    }
+    NetworkRequest(url)
+        .timeout(15000)
+        .onSuccess([this, key, link, done](const NetworkResult &result) {
+            const auto hash = QCryptographicHash::hash(
+                result.getData(), QCryptographicHash::Sha1);
+            {
+                // Unchanged since last time (the usual refresh): nothing to do.
+                const std::scoped_lock lock(this->mutex_);
+                const auto it = this->previews_.find(key);
+                if (!done && (it == this->previews_.end() ||
+                              (it->second.paintLink == link &&
+                               it->second.paintHash == hash) ||
+                              (it->second.badgeLink == link &&
+                               it->second.badgeHash == hash) ||
+                              (it->second.paintLink != link &&
+                               it->second.badgeLink != link)))
+                {
+                    return;
+                }
+            }
+            const auto root = result.parseJson();
+            const auto cdn = root.value("cdn").toString();
+            std::shared_ptr<Paint> paint;
+            EmotePtr badge;
+            QString name;
+            if (const auto paints = root.value("paints").toArray();
+                !paints.isEmpty())
+            {
+                const auto p = paints.first().toObject();
+                name = p.value("name").toString();
+                paint = std::make_shared<JiltvPaint>(
+                    p.value("id").toString(),
+                    name + QStringLiteral(" (Preview)"),
+                    p.value("data").toObject(), cdn,
+                    p.value("texture").toObject(),
+                    p.value("phaseTextures").toObject());
+            }
+            else if (const auto badges = root.value("badges").toArray();
+                     !badges.isEmpty())
+            {
+                const auto b = badges.first().toObject();
+                name = b.value("name").toString();
+                badge = makeBadge(b, cdn, QStringLiteral("JilTV Preview"));
+            }
+            if (!paint && !badge)
+            {
+                if (done)
+                {
+                    done(false,
+                         QStringLiteral("The link has no paint or badge."));
+                }
+                return;
+            }
+            {
+                const std::scoped_lock lock(this->mutex_);
+                auto &slot = this->previews_[key];
+                if (paint)
+                {
+                    slot.paint = paint;
+                    slot.paintLink = link;
+                    slot.paintHash = hash;
+                }
+                else
+                {
+                    slot.badge = badge;
+                    slot.badgeLink = link;
+                    slot.badgeHash = hash;
+                }
+                slot.name = name;
+            }
+            this->previewsActive_ = true;
+            getApp()->getWindows()->invalidateChannelViewBuffers();
+            WindowManager::notifyBadgesUpdated();
+            if (done)
+            {
+                done(true, name);
+            }
+        })
+        .onError([done](const NetworkResult &result) {
+            // Refreshes stay quiet: the next one tries again.
+            if (done)
+            {
+                done(false, result.formatError());
+            }
+        })
+        .execute();
+}
+
+void Jiltv::refreshPreviews()
+{
+    // Developer mode switched off meanwhile: end everything, timer included.
+    if (!getSettings()->jiltvDeveloper)
+    {
+        this->clearPreviews();
+        return;
+    }
+    std::vector<std::pair<QString, QString>> links;
+    {
+        const std::scoped_lock lock(this->mutex_);
+        for (const auto &[key, p] : this->previews_)
+        {
+            if (!p.paintLink.isEmpty())
+            {
+                links.emplace_back(key, p.paintLink);
+            }
+            if (!p.badgeLink.isEmpty())
+            {
+                links.emplace_back(key, p.badgeLink);
+            }
+        }
+    }
+    if (links.empty())
+    {
+        this->previewsChanged();
+        return;
+    }
+    for (const auto &[key, link] : links)
+    {
+        this->fetchPreview(key, link, {});
+    }
+}
+
+bool Jiltv::clearPreview(const QString &channel)
+{
+    bool had = false;
+    {
+        const std::scoped_lock lock(this->mutex_);
+        had = this->previews_.erase(channel.toLower()) > 0;
+    }
+    if (had)
+    {
+        getApp()->getWindows()->invalidateChannelViewBuffers();
+        WindowManager::notifyBadgesUpdated();
+    }
+    this->previewsChanged();
+    return had;
+}
+
+void Jiltv::previewsChanged()
+{
+    bool any = false;
+    {
+        const std::scoped_lock lock(this->mutex_);
+        any = !this->previews_.empty();
+    }
+    this->previewsActive_ = any;
+    if (!any)
+    {
+        this->previewTimer_.stop();
+    }
+}
+
+void Jiltv::clearPreviews()
+{
+    {
+        const std::scoped_lock lock(this->mutex_);
+        this->previews_.clear();
+    }
+    this->previewsChanged();
+    getApp()->getWindows()->invalidateChannelViewBuffers();
+    WindowManager::notifyBadgesUpdated();
+}
+
+std::vector<std::pair<QString, QString>> Jiltv::previews() const
+{
+    const std::scoped_lock lock(this->mutex_);
+    std::vector<std::pair<QString, QString>> out;
+    out.reserve(this->previews_.size());
+    for (const auto &[channel, p] : this->previews_)
+    {
+        out.emplace_back(channel, p.name);
+    }
+    return out;
 }
 
 // --- emotes ---

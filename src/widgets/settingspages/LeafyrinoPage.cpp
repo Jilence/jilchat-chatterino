@@ -5,6 +5,7 @@
 #include "widgets/settingspages/LeafyrinoPage.hpp"
 
 #include "Application.hpp"
+#include "providers/jiltv/Jiltv.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
 #include "widgets/BaseWindow.hpp"
@@ -85,6 +86,42 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
         s.jiltvPriority.connect(redraw, false);
         s.jiltvAnimatedPaints.connect(redraw, false);
         s.jiltvPaintShadows.connect(redraw, false);
+    }
+
+    // Hidden: only after /jiltv-dev (reopen the settings to see it).
+    if (s.jiltvDeveloper)
+    {
+        layout.addTitle("JilTV Developer");
+        layout.addDescription(
+            "Draft previews from the JilTV studio: /jiltv-preview <link> in a "
+            "chat shows the draft on everyone there and follows every save "
+            "live. /jiltv-preview off ends it in that chat.");
+        auto *active = layout.addDescription("");
+        auto showActive = [active] {
+            const auto list = Jiltv::instance().previews();
+            if (list.empty())
+            {
+                active->setText("No active previews.");
+                return;
+            }
+            QStringList lines;
+            for (const auto &[channel, name] : list)
+            {
+                lines << QStringLiteral("#%1: %2").arg(channel, name);
+            }
+            active->setText(lines.join('\n'));
+        };
+        showActive();
+        layout.addButton("Refresh list", showActive);
+        layout.addButton("End all previews", [showActive] {
+            Jiltv::instance().clearPreviews();
+            showActive();
+        });
+        layout.addButton("Turn developer mode off", [showActive] {
+            Jiltv::instance().clearPreviews();
+            getSettings()->jiltvDeveloper = false;
+            showActive();
+        });
     }
 
     layout.addTitle("Client");

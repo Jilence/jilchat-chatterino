@@ -12,10 +12,13 @@
 #include <QString>
 #include <QTimer>
 
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
+#include <vector>
 
 namespace chatterino {
 
@@ -121,6 +124,18 @@ public:
 
     QString apiUrl() const;
 
+    /// Developer mode (hidden): everyone in `channel` (a login) wears the
+    /// draft behind a secret preview link from the JilTV studio, until it is
+    /// cleared. `done` gets the draft's name, or an error, in the GUI thread.
+    void setPreview(const QString &channel, const QString &link,
+                    std::function<void(bool ok, const QString &text)> done);
+    /// Ends the preview in `channel` (a login); false when there was none.
+    bool clearPreview(const QString &channel);
+    /// Ends every preview.
+    void clearPreviews();
+    /// Active previews: channel login and the draft's name.
+    std::vector<std::pair<QString, QString>> previews() const;
+
 private:
     Jiltv();
     ~Jiltv();
@@ -207,6 +222,34 @@ private:
     QNetworkAccessManager *network_ = nullptr;
     std::unordered_map<QString, std::unique_ptr<JiltvStream>> channelStreams_;
     std::unique_ptr<JiltvStream> cosmeticsStream_;
+
+    /// Developer previews by channel login. Guarded by mutex_. A channel
+    /// can show a paint and a badge at once (one link each).
+    struct Preview {
+        QString name;
+        std::shared_ptr<Paint> paint;
+        EmotePtr badge;
+        QString paintLink;
+        QString badgeLink;
+        /// Hash of the last answer per link: a changed draft is rebuilt.
+        QByteArray paintHash;
+        QByteArray badgeHash;
+    };
+    std::unordered_map<QString, Preview> previews_;
+    /// True while any preview exists: paint() and badge() check it before
+    /// taking the lock, so without previews they cost nothing extra.
+    std::atomic<bool> previewsActive_{false};
+    /// Ends the refresh timer and the flag once no preview is left. Guarded
+    /// by the caller holding no lock; GUI thread.
+    void previewsChanged();
+    /// Asks every preview link again while previews are active, so saving
+    /// in the studio shows up in chat within seconds (GUI thread).
+    QTimer previewTimer_;
+    /// The timer's slot is connected once (lambdas can't be unique connections).
+    bool previewTimerWired_ = false;
+    void fetchPreview(const QString &key, const QString &link,
+                      std::function<void(bool, const QString &)> done);
+    void refreshPreviews();
 };
 
 /// Whether JilTV emotes come first among the emote providers (setting).

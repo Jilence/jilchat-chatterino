@@ -510,6 +510,8 @@ public:
     /// Emotes still waiting for review on JilTV.
     BoolSetting jiltvShowPendingEmotes = {"/jiltv/showPendingEmotes", false};
     QStringSetting jiltvApiUrl = {"/jiltv/apiUrl", "https://api.jiltv.app"};
+    /// Hidden JilTV developer mode (/jiltv-dev): draft previews in chat.
+    BoolSetting jiltvDeveloper = {"/jiltv/developer", false};
     BoolSetting largeSevenTVPaintShadows = {"/misc/largeSevenTVPaintShadows",
                                             true};
     BoolSetting boldUsernames = {"/appearance/messages/boldUsernames", true};
