@@ -582,31 +582,31 @@ public:
         "/appearance/badges/homies/supporter", true};
     BoolSetting showBadgesHomiesCustom = {"/appearance/badges/homies/custom",
                                           true};
-    BoolSetting showBadgesMoltorino = {"/appearance/badges/moltorino", true};
-    BoolSetting showBadgesFolhinha = {"/appearance/badges/folhinha", true};
+    BoolSetting showBadgesMoltorino = {"/appearance/badges/moltorino", false};
+    BoolSetting showBadgesFolhinha = {"/appearance/badges/folhinha", false};
     BoolSetting showBadgesFfzAp = {"/appearance/badges/ffzap", true};
     BoolSetting showBadgesDankChat = {"/appearance/badges/dankchat", true};
-    BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", true};
-    BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", true};
+    BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", false};
+    BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", false};
     /// Glide and fade tabs, pages, windows, splits and menus
-    BoolSetting smoothAnimations{"/appearance/smoothAnimations", true};
+    BoolSetting smoothAnimations{"/appearance/smoothAnimations", false};
     /// Dragging the main window onto Twitch chat in a browser docks it there
     BoolSetting dockOverTwitchChat{"/appearance/dockOverTwitchChat", true};
     /// The month ("yyyy-MM") whose Wrapped announcement was last shown
     QStringSetting wrappedAnnouncedMonth = {"/jilchat/wrapped/announcedMonth",
                                             ""};
-    BoolSetting showBadgesWydios = {"/appearance/badges/wydios", true};
-    BoolSetting showBadgesStreamNook = {"/appearance/badges/streamnook", true};
+    BoolSetting showBadgesWydios = {"/appearance/badges/wydios", false};
+    BoolSetting showBadgesStreamNook = {"/appearance/badges/streamnook", false};
     BoolSetting showBadgesChatsen = {"/appearance/badges/chatsen", true};
-    BoolSetting showBadgesEnhancer = {"/appearance/badges/enhancer", true};
-    BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", true};
-    BoolSetting showBadgesLimerino = {"/appearance/badges/limerino", true};
+    BoolSetting showBadgesEnhancer = {"/appearance/badges/enhancer", false};
+    BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", false};
+    BoolSetting showBadgesLimerino = {"/appearance/badges/limerino", false};
     BoolSetting showSelectBadgeButton = {"/client/showSelectBadgeButton", true};
     BoolSetting animateSevenTVBadges = {"/appearance/badges/animateSeventv",
                                         true};
     BoolSetting showBadgesJilChat = {"/appearance/badges/jilchat", true};
     BoolSetting showBadgesJiltv = {"/appearance/badges/jiltv", true};
-    BoolSetting showBadgesBluzyrino = {"/appearance/badges/bluzyrino", true};
+    BoolSetting showBadgesBluzyrino = {"/appearance/badges/bluzyrino", false};
     BoolSetting bluzyrinoFounderVisible = {"/bluzyrino/badges/founder/visible",
                                            true};
     IntSetting jilChatVoiceVolume = {"/jilchat/voice/volume", 80};
@@ -1562,6 +1562,12 @@ private:
 
     IntSetting settingsVersion = {
         "/misc/settingsVersion",
+        0,
+    };
+    /// Version of the defaults changed in this fork, kept apart from
+    /// `settingsVersion` so it doesn't clash with upstream migrations
+    IntSetting forkDefaultsVersion = {
+        "/misc/forkDefaultsVersion",
         0,
     };
 
