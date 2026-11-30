@@ -1090,6 +1090,14 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
     {
         addEmotes(*searchChannel, seventvGlobalEmotes, "7TV (Global)");
     }
+    if (auto jiltv = Jiltv::instance().globalEmotes())
+    {
+        auto jiltvGlobalEmotes = filterEmoteMap(searchWord, tags, *jiltv);
+        if (!jiltvGlobalEmotes.empty())
+        {
+            addEmotes(*searchChannel, jiltvGlobalEmotes, "JilTV (Global)");
+        }
+    }
 
     if (this->kickChannel_)
     {
@@ -1120,6 +1128,16 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         return;
     }
 
+    if (auto jiltv =
+            Jiltv::instance().channelEmotes(this->twitchChannel_->roomId()))
+    {
+        auto jiltvChannelEmotes = filterEmoteMap(searchWord, tags, *jiltv);
+        if (!jiltvChannelEmotes.empty())
+        {
+            addEmotes(*searchChannel, jiltvChannelEmotes, "JilTV (Channel)");
+        }
+    }
+
     auto bttvChannelEmotes =
         filterEmoteMap(searchWord, tags, *this->twitchChannel_->bttvEmotes());
     auto ffzChannelEmotes =
@@ -1140,6 +1158,17 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         addEmotes(*searchChannel, seventvChannelEmotes, "7TV (Channel)");
     }
 
+    if (auto jiltvPersonal = Jiltv::instance().personalEmotes(
+            getApp()->getAccounts()->twitch.getCurrent()->getUserName(),
+            this->twitchChannel_->getName()))
+    {
+        auto jiltvPersonalEmotes =
+            filterEmoteMap(searchWord, tags, *jiltvPersonal);
+        if (!jiltvPersonalEmotes.empty())
+        {
+            addEmotes(*searchChannel, jiltvPersonalEmotes, "JilTV (Personal)");
+        }
+    }
     for (const auto &map :
          getApp()->getSeventvPersonalEmotes()->getEmoteSetsForTwitchUser(
              getApp()->getAccounts()->twitch.getCurrent()->getUserId()))
@@ -1149,6 +1178,17 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         {
             addEmotes(*searchChannel, seventvPersonalEmotes,
                       "SevenTV (Personal)");
+        }
+    }
+    if (auto bttvPersonal = BttvPersonalEmotes::instance().getEmotes(
+            getApp()->getAccounts()->twitch.getCurrent()->getUserId()))
+    {
+        auto bttvPersonalEmotes =
+            filterEmoteMap(searchWord, tags, *bttvPersonal);
+        if (!bttvPersonalEmotes.empty())
+        {
+            addEmotes(*searchChannel, bttvPersonalEmotes,
+                      "BetterTTV (Personal)");
         }
     }
 }

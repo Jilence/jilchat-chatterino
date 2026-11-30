@@ -1,0 +1,1 @@
+- Fixed JilTV and BetterTTV personal emotes missing from the emote search. Searching in the emote popup now also finds JilTV global, channel and personal emotes and BetterTTV personal emotes.
