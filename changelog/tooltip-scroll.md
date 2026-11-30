@@ -1,0 +1,1 @@
+- Fixed Tooltips staying while scrolling. Scrolling with the mouse on a badge or emote shows the tooltip of what is under it now, or none, instead of keeping the old one.
