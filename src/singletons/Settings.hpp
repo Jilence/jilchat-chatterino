@@ -588,6 +588,7 @@ public:
     BoolSetting showBadgesDankChat = {"/appearance/badges/dankchat", true};
     BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", true};
     BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", true};
+    BoolSetting showBadgesBChat = {"/appearance/badges/bchat", true};
     /// Glide and fade tabs, pages, windows, splits and menus
     BoolSetting smoothAnimations{"/appearance/smoothAnimations", true};
     /// Dragging the main window onto Twitch chat in a browser docks it there

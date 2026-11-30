@@ -24,6 +24,7 @@
 #include "messages/MessageElement.hpp"
 #include "messages/MessageThread.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/bchat/BChatBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
@@ -1655,6 +1656,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
         MessageElementFlag::BadgeMoltorino,
         MessageElementFlag::BadgeBluzyrino,
         MessageElementFlag::BadgeSolrino,
+        MessageElementFlag::BadgeBChat,
         MessageElementFlag::BadgeWydios,
         MessageElementFlag::BadgeSevenTV,
         MessageElementFlag::BadgeDankChat,
@@ -1680,6 +1682,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendMoltorinoBadges(message.userID);
     builder.appendBluzyrinoBadges(message.userID);
     builder.appendSolrinoBadges(message.userID);
+    builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
     builder.appendSeventvBadges(message.userID);
     builder.appendJiltvBadges(message.loginName, message.channelName);
@@ -2604,6 +2607,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendMoltorinoBadges(userID);
         builder.appendBluzyrinoBadges(userID);
         builder.appendSolrinoBadges(userID);
+        builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
         builder.appendSeventvBadges(userID);
         builder.appendJiltvBadges(builder->loginName, builder->channelName);
@@ -4322,6 +4326,15 @@ void MessageBuilder::appendSolrinoBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendBChatBadges(const QString &userID)
+{
+    for (const auto &badge : getApp()->getBChatBadges()->getBadges(userID))
+    {
+        this->emplace<BadgeElement>(badge, MessageElementFlag::BadgeBChat);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
 void MessageBuilder::appendStreamNookBadges(const QString &userID)
 {
     if (auto badge = getApp()->getStreamNookBadges()->getBadge(userID))
@@ -4714,6 +4727,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendMoltorinoBadges(userId);
     builder.appendBluzyrinoBadges(userId);
     builder.appendSolrinoBadges(userId);
+    builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);
     builder.appendSeventvBadges(userId);
     builder.appendJiltvBadges(loginName, builder->channelName);

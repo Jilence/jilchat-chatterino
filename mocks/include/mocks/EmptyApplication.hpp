@@ -218,6 +218,12 @@ public:
         return nullptr;
     }
 
+    BChatBadges *getBChatBadges() override
+    {
+        assert(!"getBChatBadges was called without being initialized");
+        return nullptr;
+    }
+
     SolrinoBadges *getSolrinoBadges() override
     {
         assert(!"getSolrinoBadges was called without being initialized");

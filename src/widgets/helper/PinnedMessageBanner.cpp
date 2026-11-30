@@ -120,6 +120,7 @@ MessageElementFlags pinnedMessageFlags()
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeDankChat);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeChatlee);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeSolrino);
+    setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeBChat);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeWydios);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeStreamNook);
     setPinnedBadgeFlag(flags, wordFlags, MessageElementFlag::BadgeChatsen);

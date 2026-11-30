@@ -477,6 +477,8 @@ set(SOURCE_FILES
         providers/NetworkConfigurationProvider.cpp
         providers/NetworkConfigurationProvider.hpp
 
+        providers/bchat/BChatBadges.cpp
+        providers/bchat/BChatBadges.hpp
         providers/bttv/BttvBadges.cpp
         providers/bttv/BttvBadges.hpp
         providers/bttv/BttvPersonalEmotes.cpp
