@@ -1182,7 +1182,8 @@ MessagePtr makeAutoModReviewMessage(TwitchChannel *channel,
         {
             addHint(u"R"_s, u"Retry"_s, true);
         }
-        addHint(u"Enter"_s, u"Usercard"_s, false);
+        addHint(u"Enter"_s, u"Usercard"_s, true);
+        addHint(u"C"_s, u"Copy"_s, false);
     }
 
     builder->messageText = item.messageText;

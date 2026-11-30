@@ -2597,6 +2597,41 @@ std::optional<AutoModTimeoutLink> parseAutoModTimeoutLink(QStringView value)
     };
 }
 
+bool isAutoModReviewActionLink(Link::Type type)
+{
+    switch (type)
+    {
+        case Link::AutoModReviewApprove:
+        case Link::AutoModReviewDeny:
+        case Link::AutoModReviewTimeout:
+        case Link::AutoModReviewBan:
+        case Link::AutoModReviewRetry:
+            return true;
+        default:
+            return false;
+    }
+}
+
+/// What a review is about, as text to paste elsewhere
+QString autoModReviewDetails(const automod::ReviewItem &item)
+{
+    QString details = QStringLiteral("AutoMod Review\nChannel: #") %
+                      item.broadcasterLogin % u"\nUser: " % item.userLogin %
+                      u"\nState: " % automod::reviewStateLabel(item) %
+                      u"\nWhy held: " % item.reasonSummary;
+    if (!item.matchedFragments.isEmpty())
+    {
+        details += u"\nMatched by Twitch: " %
+                   item.matchedFragments.join(QStringLiteral(", "));
+    }
+    if (!item.statusDetail.isEmpty())
+    {
+        details += u"\nResult: " % item.statusDetail;
+    }
+    details += u"\n\n" % item.messageText;
+    return details;
+}
+
 }  // namespace
 
 namespace chatterino {
@@ -5729,11 +5764,22 @@ void ChannelView::mousePressEvent(QMouseEvent *event)
         return;
     }
 
+    // Clicking a review in /automod selects it. Pressing one of its action
+    // links doesn't: selecting expands the review and would move the link
+    // away before the click is released.
     if (event->button() == Qt::LeftButton && this->isAutoModQueue() &&
         layout->getMessage()->autoModReview)
     {
-        this->setAutoModReviewSelectedKey(
-            layout->getMessage()->autoModReview->key);
+        const auto *pressed = layout->getElementAt(relativePos);
+        const bool pressedAction =
+            pressed != nullptr &&
+            isAutoModReviewActionLink(pressed->getLink().type) &&
+            !getSettings()->linksDoubleClickOnly;
+        if (!pressedAction)
+        {
+            this->setAutoModReviewSelectedKey(
+                layout->getMessage()->autoModReview->key);
+        }
         this->setFocus(Qt::MouseFocusReason);
     }
 
@@ -7736,6 +7782,16 @@ bool ChannelView::handleAutoModReviewKey(QKeyEvent *event)
             if (!asking)
             {
                 review->retry(key);
+            }
+            return true;
+        case Qt::Key_C:
+            if (item == nullptr)
+            {
+                return false;
+            }
+            if (!asking)
+            {
+                crossPlatformCopy(autoModReviewDetails(*item));
             }
             return true;
         case Qt::Key_Escape:
