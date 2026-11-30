@@ -221,6 +221,24 @@ void TwitchReadConnectionPoolSingle::onMessageReceived(Communi::IrcMessage *msg)
         return;
     }
 
+    if (command == "NOTICE")
+    {
+        // Twitch refused the JOIN (banned, suspended channel): that is its
+        // answer, so it isn't asked again every JOIN_CONFIRM_TIMEOUT_MS.
+        static const QStringList refusals{"msg_banned", "msg_channel_suspended",
+                                          "tos_ban", "msg_channel_blocked"};
+        if (refusals.contains(msg->tags().getOrEmpty("msg-id")) ||
+            msg->parameter(1).startsWith("You are permanently banned "))
+        {
+            auto name = msg->parameter(0);
+            if (name.startsWith(u'#'))
+            {
+                name.remove(0, 1);
+            }
+            this->joined.insert(name);
+        }
+    }
+
     this->messageReceived.invoke(msg);
 }
 
