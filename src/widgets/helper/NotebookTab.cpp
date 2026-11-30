@@ -31,6 +31,7 @@
 #include <boost/container_hash/hash.hpp>
 #include <QAbstractAnimation>
 #include <QApplication>
+#include <QCursor>
 #include <QDebug>
 #include <QDialogButtonBox>
 #include <QIcon>
@@ -41,8 +42,10 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QTimer>
 
 #include <algorithm>
+#include <chrono>
 
 using namespace Qt::StringLiterals;
 
@@ -267,6 +270,17 @@ NotebookTab::NotebookTab(Notebook *notebook)
 
     this->positionChangedAnimation_.setEasingCurve(
         QEasingCurve(QEasingCurve::InCubic));
+
+    this->hoverWithoutEnterCheck_.setInterval(std::chrono::milliseconds(100));
+    QObject::connect(
+        &this->hoverWithoutEnterCheck_, &QTimer::timeout, this, [this] {
+            if (!this->isVisible() ||
+                !this->rect().contains(this->mapFromGlobal(QCursor::pos())))
+            {
+                // the leave event Qt doesn't send, as it sent no enter
+                this->leaveEvent(nullptr);
+            }
+        });
 
     getSettings()->showTabCloseButton.connect(
         [this] {
@@ -1768,15 +1782,38 @@ void NotebookTab::enterEvent(QEnterEvent *event)
 void NotebookTab::enterEvent(QEvent *event)
 #endif
 {
+    // A real enter: Qt sends the leave event again
+    this->hoverWithoutEnterCheck_.stop();
     this->mouseOver_ = true;
+    this->leaveOtherTabs();
 
     this->update();
 
     Button::enterEvent(event);
 }
 
+void NotebookTab::leaveOtherTabs()
+{
+    if (this->parentWidget() == nullptr)
+    {
+        return;
+    }
+    const auto cursor = QCursor::pos();
+    const auto tabs = this->parentWidget()->findChildren<NotebookTab *>(
+        Qt::FindDirectChildrenOnly);
+    for (auto *tab : tabs)
+    {
+        if (tab != this && tab->mouseOver_ &&
+            !tab->rect().contains(tab->mapFromGlobal(cursor)))
+        {
+            tab->leaveEvent(nullptr);
+        }
+    }
+}
+
 void NotebookTab::leaveEvent(QEvent *event)
 {
+    this->hoverWithoutEnterCheck_.stop();
     this->mouseOverX_ = false;
     this->mouseOver_ = false;
 
@@ -1836,6 +1873,15 @@ void NotebookTab::dropEvent(QDropEvent *event)
 
 void NotebookTab::mouseMoveEvent(QMouseEvent *event)
 {
+    if (!this->mouseOver_)
+    {
+        // Qt sent no enter event before this move
+        this->mouseOver_ = true;
+        this->hoverWithoutEnterCheck_.start();
+        this->leaveOtherTabs();
+        this->update();
+        Button::enterEvent(nullptr);
+    }
     if (getSettings()->showTabCloseButton &&
         this->notebook_->getAllowUserTabManagement())
     {
