@@ -54,7 +54,10 @@ jobs:
           mem: ${{ steps.mem.outputs.mem_mb }}
           cache-after-prepare: true
           prepare: |
-            pkg install -y boost-libs git libnotify qt6-base qt6-svg qt6-5compat qt6-charts qt6-imageformats qtkeychain-qt6 cmake pkgconf bash curl gmake nasm meson ninja
+            packages="boost-libs git libnotify qt6-base qt6-svg qt6-5compat qt6-charts qt6-imageformats cmake pkgconf bash curl gmake nasm meson ninja"
+            # QtKeychain is "qtkeychain" in the latest packages (Qt 6 only)
+            # and "qtkeychain-qt6" in the quarterly ones
+            pkg install -y $packages qtkeychain || pkg install -y $packages qtkeychain-qt6
           run: |
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git submodule init
