@@ -1,0 +1,1 @@
+- Changed Default settings. Smooth animations and the Moltorino, Bluzyrino, FolhinhaBot, Chatlee, Solrino, Wydios, StreamNook, Enhancer, BadgeHQ and Limerino badges are off for new installs; existing installs keep them on.

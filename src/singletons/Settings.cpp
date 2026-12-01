@@ -668,6 +668,8 @@ void Settings::migrate(bool isTest)
     bool ranMigration = false;
 
     auto currentVersion = this->settingsVersion.getValue();
+    // A fresh install starts at version 0, an existing one was migrated before
+    const bool existingInstall = currentVersion >= 1;
 
     qCDebug(LOG) << "Migrating settings from" << currentVersion;
 
@@ -680,6 +682,36 @@ void Settings::migrate(bool isTest)
     }
 
     this->settingsVersion.setValue(currentVersion);
+
+    if (this->forkDefaultsVersion.getValue() < 1)
+    {
+        // Smooth animations and some third-party badges are off by default
+        // now. Existing installs that never changed them keep them on.
+        if (existingInstall)
+        {
+            for (BoolSetting *setting : {
+                     &this->smoothAnimations,
+                     &this->showBadgesMoltorino,
+                     &this->showBadgesBluzyrino,
+                     &this->showBadgesFolhinha,
+                     &this->showBadgesChatlee,
+                     &this->showBadgesSolrino,
+                     &this->showBadgesWydios,
+                     &this->showBadgesStreamNook,
+                     &this->showBadgesEnhancer,
+                     &this->showBadgesBadgeHQ,
+                     &this->showBadgesLimerino,
+                 })
+            {
+                if (!setting->hasValueBeenSet())
+                {
+                    setting->setValue(true);
+                }
+            }
+        }
+        this->forkDefaultsVersion.setValue(1);
+        ranMigration = true;
+    }
 
     if (ranMigration)
     {
