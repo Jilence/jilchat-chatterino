@@ -2835,8 +2835,9 @@ void ChannelView::initializeScrollbar()
             this->performLayout(true);
             this->queueUpdate();
             // The messages moved under a resting cursor: what it is on now
-            // gets the tooltip (or none), not what it was on before
-            if (this->tooltipWidget_->isVisible())
+            // gets the tooltip (or none), not what it was on before. This
+            // also shows one when scrolling brings an emote or badge under it
+            if (this->tooltipWidget_->isVisible() || this->underMouse())
             {
                 const auto global = QCursor::pos();
                 const auto local = this->mapFromGlobal(global);
