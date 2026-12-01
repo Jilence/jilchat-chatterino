@@ -79,6 +79,8 @@ constexpr std::array PROVIDERS{
     Provider{.flag = MessageElementFlag::BadgeSolrino,
              .key = u"so",
              .name = u"Solrino"},
+    Provider{
+        .flag = MessageElementFlag::BadgeBChat, .key = u"bc", .name = u"BChat"},
     Provider{.flag = MessageElementFlag::BadgeWydios,
              .key = u"wy",
              .name = u"Wydios"},

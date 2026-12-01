@@ -588,6 +588,9 @@ public:
     BoolSetting showBadgesDankChat = {"/appearance/badges/dankchat", true};
     BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", false};
     BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", false};
+    BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", true};
+    BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", true};
+    BoolSetting showBadgesBChat = {"/appearance/badges/bchat", false};
     /// Glide and fade tabs, pages, windows, splits and menus
     BoolSetting smoothAnimations{"/appearance/smoothAnimations", false};
     /// Dragging the main window onto Twitch chat in a browser docks it there
@@ -762,6 +765,7 @@ public:
     ChatterinoSetting<QStringList> disabledEmoteModifiers = {
         "/emotes/disabledModifiers", {}};
     FloatSetting emoteScale = {"/emotes/scale", 1.f};
+    FloatSetting gigantifiedEmoteScale = {"/emotes/gigantifiedScale", 4.F};
     EnumStringSetting<EmoteTooltipScale> emoteTooltipScale = {
         "/emotes/tooltipScale",
         EmoteTooltipScale::Medium,
@@ -1015,6 +1019,7 @@ public:
         "/misc/chatSendProtocol", ChatSendProtocol::Default};
 
     BoolSetting openLinksIncognito = {"/misc/openLinksIncognito", 0};
+    BoolSetting openStreamsIncognito = {"/misc/openStreamsIncognito", true};
 
     EnumSetting<ThumbnailPreviewMode> emotesTooltipPreview = {
         "/misc/emotesTooltipPreview",
