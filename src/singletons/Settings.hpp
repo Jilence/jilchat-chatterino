@@ -590,6 +590,10 @@ public:
     BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", false};
     BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", true};
     BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", true};
+    /// Per channel, the emote provider that wins on equal names, as
+    /// "<channel>=<provider>" (see util/PreferredEmoteProvider.hpp)
+    ChatterinoSetting<std::vector<QString>> preferredEmoteProviderChannels = {
+        "/emotes/preferredProviderChannels"};
     BoolSetting showBadgesBChat = {"/appearance/badges/bchat", false};
     /// Glide and fade tabs, pages, windows, splits and menus
     BoolSetting smoothAnimations{"/appearance/smoothAnimations", false};

@@ -911,6 +911,8 @@ set(SOURCE_FILES
         util/RapidJsonSerializeQStringView.hpp
         util/RatelimitBucket.cpp
         util/RatelimitBucket.hpp
+        util/PreferredEmoteProvider.cpp
+        util/PreferredEmoteProvider.hpp
         util/ReloadBadges.cpp
         util/ReloadBadges.hpp
         util/RenameThread.cpp

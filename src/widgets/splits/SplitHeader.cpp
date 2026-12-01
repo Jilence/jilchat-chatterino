@@ -39,6 +39,7 @@
 #include "util/Helpers.hpp"
 #include "util/LayoutHelper.hpp"
 #include "util/MultiChannel.hpp"
+#include "util/PreferredEmoteProvider.hpp"
 #include "util/ShareWatchStreak.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/FollowButton.hpp"
@@ -56,6 +57,7 @@
 #include "widgets/TooltipWidget.hpp"
 #include "widgets/Window.hpp"
 
+#include <QActionGroup>
 #include <QDrag>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -1371,6 +1373,39 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
             "Reconnect",
             h->getDisplaySequence(HotkeyCategory::Split, "reconnect"), this,
             &SplitHeader::reconnect);
+    }
+
+    if (twitchChannel)
+    {
+        // Which provider's emote is shown when several have the same name
+        auto *providerMenu = menu->addMenu("Preferred emote provider");
+        auto *group = new QActionGroup(providerMenu);
+        const auto channelName = twitchChannel->getName();
+        const auto current = preferredEmoteProvider(channelName);
+        const auto addProvider = [&](const QString &text,
+                                     PreferredEmoteProvider provider) {
+            auto *action = providerMenu->addAction(text);
+            action->setCheckable(true);
+            action->setChecked(provider == current);
+            group->addAction(action);
+            QObject::connect(
+                action, &QAction::triggered, this, [channelName, provider] {
+                    setPreferredEmoteProvider(channelName, provider);
+                });
+        };
+        addProvider(jiltvFirst() ? "Default (JilTV first)" : "Default",
+                    PreferredEmoteProvider::Default);
+        providerMenu->addSeparator();
+        if (getSettings()->enableJiltv)
+        {
+            addProvider("JilTV", PreferredEmoteProvider::JilTV);
+        }
+        addProvider("7TV", PreferredEmoteProvider::SevenTV);
+        addProvider("BetterTTV", PreferredEmoteProvider::BetterTTV);
+        addProvider("FrankerFaceZ", PreferredEmoteProvider::FrankerFaceZ);
+        providerMenu->setToolTipsVisible(true);
+        providerMenu->menuAction()->setToolTip(
+            "Applies to new messages in this channel.");
     }
 
     if (twitchChannel || kickChannel)

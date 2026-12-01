@@ -1,0 +1,1 @@
+- New Preferred emote provider per channel. The split menu picks which provider's emote is shown when JilTV, 7TV, BetterTTV or FrankerFaceZ have one of the same name; Default keeps the usual order with JilTV first if that is set.
