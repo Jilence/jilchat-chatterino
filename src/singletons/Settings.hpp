@@ -474,6 +474,10 @@ public:
     /// Show a color for each unseen highlight in the tab line (up to five).
     BoolSetting multiColorTabHighlights = {
         "/appearance/tabs/multiColorHighlights", false};
+    /// A highlighted tab is filled with the highlight's color, over its own
+    /// tab color, not only its alert line.
+    BoolSetting fillTabWithHighlightColor = {
+        "/appearance/tabs/fillWithHighlightColor", false};
     EnumStringSetting<TabStyle> tabStyle = {
         "/appearance/tabStyle",
         TabStyle::Normal,
