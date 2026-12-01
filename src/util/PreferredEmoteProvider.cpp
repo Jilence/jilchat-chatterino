@@ -69,7 +69,7 @@ void loadLocked(Cache &c)
     for (const auto &entry :
          getSettings()->preferredEmoteProviderChannels.getValue())
     {
-        const auto split = entry.indexOf(QLatin1Char('='));
+        const auto split = entry.indexOf(u'=');
         if (split <= 0)
         {
             continue;

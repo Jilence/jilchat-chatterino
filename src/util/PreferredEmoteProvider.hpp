@@ -6,11 +6,13 @@
 
 #include <QString>
 
+#include <cstdint>
+
 namespace chatterino {
 
 /// The emote provider whose emote wins in a channel when several providers
 /// have an emote of the same name.
-enum class PreferredEmoteProvider {
+enum class PreferredEmoteProvider : std::uint8_t {
     /// The usual order (JilTV first if that is set in the settings)
     Default,
     JilTV,
