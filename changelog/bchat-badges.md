@@ -1,0 +1,1 @@
+- New BChat badges. Admin, supporter and personal BChat badges show after the Solrino badge and can be turned off in Settings > General > Badges.

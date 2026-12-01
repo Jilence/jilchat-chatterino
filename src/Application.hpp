@@ -63,6 +63,7 @@ class FolhinhaBadges;
 class FfzApBadges;
 class DankChatBadges;
 class SolrinoBadges;
+class BChatBadges;
 class WydiosBadges;
 class ChatleeBadges;
 class StreamNookBadges;
@@ -135,6 +136,7 @@ public:
     virtual FfzApBadges *getFfzApBadges() = 0;
     virtual DankChatBadges *getDankChatBadges() = 0;
     virtual SolrinoBadges *getSolrinoBadges() = 0;
+    virtual BChatBadges *getBChatBadges() = 0;
     virtual WydiosBadges *getWydiosBadges() = 0;
     virtual ChatleeBadges *getChatleeBadges() = 0;
     virtual StreamNookBadges *getStreamNookBadges() = 0;
@@ -246,6 +248,7 @@ private:
     std::unique_ptr<FfzApBadges> ffzApBadges;
     std::unique_ptr<DankChatBadges> dankChatBadges;
     std::unique_ptr<SolrinoBadges> solrinoBadges;
+    std::unique_ptr<BChatBadges> bchatBadges;
     std::unique_ptr<WydiosBadges> wydiosBadges;
     std::unique_ptr<ChatleeBadges> chatleeBadges;
     std::unique_ptr<StreamNookBadges> streamNookBadges;
@@ -319,6 +322,7 @@ public:
     FfzApBadges *getFfzApBadges() override;
     DankChatBadges *getDankChatBadges() override;
     SolrinoBadges *getSolrinoBadges() override;
+    BChatBadges *getBChatBadges() override;
     WydiosBadges *getWydiosBadges() override;
     ChatleeBadges *getChatleeBadges() override;
     StreamNookBadges *getStreamNookBadges() override;

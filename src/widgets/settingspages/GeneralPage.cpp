@@ -1379,6 +1379,10 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"solrino"})
         ->setTooltip("The badge a Solrino user picked to wear.")
         ->addTo(layout);
+    SettingWidget::checkbox("BChat", s.showBadgesBChat)
+        ->addKeywords({"bchat", "br0dyy"})
+        ->setTooltip("BChat's badges: admin, supporter and personal badges.")
+        ->addTo(layout);
     SettingWidget::checkbox("Wydios", s.showBadgesWydios)
         ->addKeywords({"wydios"})
         ->setTooltip("The badge of a Wydios user, looked up per chatter.")
