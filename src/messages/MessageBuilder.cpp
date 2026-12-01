@@ -71,6 +71,7 @@
 #include "util/Helpers.hpp"
 #include "util/IrcHelpers.hpp"
 #include "util/OwnBadgeLayout.hpp"
+#include "util/PreferredEmoteProvider.hpp"
 #include "util/QStringHash.hpp"
 #include "util/Variant.hpp"
 #include "widgets/Window.hpp"
@@ -744,8 +745,51 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
     const bool jiltvFirstHere = jiltvFirst();
     auto &jiltv = Jiltv::instance();
 
+    // The provider picked for this channel is asked first, in the channel
+    // group and in the global group; the usual order follows.
+    const auto preferred =
+        twitchChannel != nullptr
+            ? preferredEmoteProvider(twitchChannel->getName())
+            : PreferredEmoteProvider::Default;
+
     if (twitchChannel != nullptr)
     {
+        switch (preferred)
+        {
+            case PreferredEmoteProvider::JilTV:
+                emote =
+                    jiltv.personalEmote(login, name, twitchChannel->getName());
+                if (!emote)
+                {
+                    emote = jiltv.channelEmote(twitchChannel->roomId(), name);
+                }
+                break;
+            case PreferredEmoteProvider::SevenTV:
+                emote =
+                    getApp()->getSeventvPersonalEmotes()->getEmoteForTwitchUser(
+                        userID, name);
+                if (!emote || !*emote)
+                {
+                    emote = twitchChannel->seventvEmote(name);
+                }
+                break;
+            case PreferredEmoteProvider::BetterTTV:
+                emote = BttvPersonalEmotes::instance().getEmote(userID, name);
+                if (!emote)
+                {
+                    emote = twitchChannel->bttvEmote(name);
+                }
+                break;
+            case PreferredEmoteProvider::FrankerFaceZ:
+                emote = twitchChannel->ffzEmote(name);
+                break;
+            case PreferredEmoteProvider::Default:
+                break;
+        }
+        if (emote && *emote)
+        {
+            return *emote;
+        }
         if (jiltvFirstHere)
         {
             // A user's personal emote wins over a channel emote of the same name.
@@ -810,6 +854,28 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
     }
 
     // Check for global emotes
+
+    switch (preferred)
+    {
+        case PreferredEmoteProvider::JilTV:
+            emote = jiltv.globalEmote(name);
+            break;
+        case PreferredEmoteProvider::SevenTV:
+            emote = globalSeventvEmotes->globalEmote(name);
+            break;
+        case PreferredEmoteProvider::BetterTTV:
+            emote = globalBttvEmotes->emote(name);
+            break;
+        case PreferredEmoteProvider::FrankerFaceZ:
+            emote = globalFfzEmotes->emote(name);
+            break;
+        case PreferredEmoteProvider::Default:
+            break;
+    }
+    if (emote && *emote)
+    {
+        return *emote;
+    }
 
     if (jiltvFirstHere)
     {
