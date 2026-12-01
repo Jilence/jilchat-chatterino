@@ -1,0 +1,1 @@
+- Fixed the ban message repeating every 15 seconds in channels you are banned from. A JOIN Twitch refused is no longer sent again.

@@ -16,6 +16,7 @@
 #include "controllers/notifications/NotificationController.hpp"
 #include "controllers/sound/ISoundController.hpp"
 #include "controllers/spellcheck/SpellChecker.hpp"
+#include "providers/bchat/BChatBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/bttv/BttvEmotes.hpp"
 #include "providers/ffz/FfzEmotes.hpp"
@@ -238,6 +239,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , ffzApBadges(new FfzApBadges)
     , dankChatBadges(new DankChatBadges)
     , solrinoBadges(new SolrinoBadges)
+    , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , chatleeBadges(new ChatleeBadges)
     , streamNookBadges(new StreamNookBadges)
@@ -636,6 +638,12 @@ SolrinoBadges *Application::getSolrinoBadges()
     return this->solrinoBadges.get();
 }
 
+BChatBadges *Application::getBChatBadges()
+{
+    assert(this->bchatBadges);
+    return this->bchatBadges.get();
+}
+
 StreamNookBadges *Application::getStreamNookBadges()
 {
     assert(this->streamNookBadges);
@@ -990,6 +998,7 @@ void Application::stop()
     this->ffzApBadges.reset();
     this->dankChatBadges.reset();
     this->solrinoBadges.reset();
+    this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->streamNookBadges.reset();
     this->chatsenBadges.reset();

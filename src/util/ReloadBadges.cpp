@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "common/Channel.hpp"
 #include "providers/badgehq/BadgeHQBadges.hpp"
+#include "providers/bchat/BChatBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
 #include "providers/chatsen/ChatsenBadges.hpp"
@@ -122,6 +123,10 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesSolrino)
     {
         app->getSolrinoBadges()->load(reloadMessage(channel, "Solrino badges"));
+    }
+    if (settings->showBadgesBChat)
+    {
+        app->getBChatBadges()->load(reloadMessage(channel, "BChat badges"));
     }
     if (settings->showBadgesStreamNook)
     {

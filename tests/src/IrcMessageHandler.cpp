@@ -22,6 +22,7 @@
 #include "mocks/Logging.hpp"
 #include "mocks/TwitchIrcServer.hpp"
 #include "mocks/UserData.hpp"
+#include "providers/bchat/BChatBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/chatsen/ChatsenBadges.hpp"
 #include "providers/dankchat/DankChatBadges.hpp"
@@ -214,6 +215,11 @@ public:
         return &this->enhancerBadges;
     }
 
+    BChatBadges *getBChatBadges() override
+    {
+        return &this->bchatBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -240,6 +246,7 @@ public:
     DankChatBadges dankChatBadges;
     ChatsenBadges chatsenBadges;
     EnhancerBadges enhancerBadges;
+    BChatBadges bchatBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

@@ -209,6 +209,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->updateWordTypeMaskListener.add(settings.showBadgesDankChat);
     this->updateWordTypeMaskListener.add(settings.showBadgesChatlee);
     this->updateWordTypeMaskListener.add(settings.showBadgesSolrino);
+    this->updateWordTypeMaskListener.add(settings.showBadgesBChat);
     this->updateWordTypeMaskListener.add(settings.showBadgesWydios);
     this->updateWordTypeMaskListener.add(settings.showBadgesStreamNook);
     this->updateWordTypeMaskListener.add(settings.showBadgesChatsen);
@@ -228,6 +229,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->forceLayoutChannelViewsListener.add(
         settings.removeSpacesBetweenEmotes);
     this->forceLayoutChannelViewsListener.add(settings.emoteScale);
+    this->forceLayoutChannelViewsListener.add(settings.gigantifiedEmoteScale);
     this->forceLayoutChannelViewsListener.add(settings.twitchGifScale);
     this->forceLayoutChannelViewsListener.add(settings.enableEmoteModifiers);
     this->forceLayoutChannelViewsListener.add(settings.disabledEmoteModifiers);
@@ -371,6 +373,7 @@ void WindowManager::updateWordTypeMask()
     flags.set(settings->showBadgesDankChat ? MEF::BadgeDankChat : MEF::None);
     flags.set(settings->showBadgesChatlee ? MEF::BadgeChatlee : MEF::None);
     flags.set(settings->showBadgesSolrino ? MEF::BadgeSolrino : MEF::None);
+    flags.set(settings->showBadgesBChat ? MEF::BadgeBChat : MEF::None);
     flags.set(settings->showBadgesWydios ? MEF::BadgeWydios : MEF::None);
     flags.set(settings->showBadgesStreamNook ? MEF::BadgeStreamNook
                                              : MEF::None);
@@ -1162,6 +1165,8 @@ void WindowManager::encodeTab(SplitContainer *tab, bool isSelected,
     // highlighting on new messages
     obj.insert("highlightsEnabled", tab->getTab()->hasHighlightsEnabled());
 
+    obj.insert("alwaysShow", tab->getTab()->alwaysShow());
+
     // splits
     obj.insert("splits2", std::visit(
                               [](auto &&it) {
@@ -1297,6 +1302,8 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
 
             // highlighting on new messages
             page->getTab()->setHighlightsEnabled(tab.highlightsEnabled_);
+
+            page->getTab()->setAlwaysShow(tab.alwaysShow_);
 
             if (tab.rootNode_)
             {
