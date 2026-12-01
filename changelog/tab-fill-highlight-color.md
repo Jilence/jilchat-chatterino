@@ -1,0 +1,1 @@
+- New Fill the tab with the highlight color. A tab highlighted by a message with a highlight color is filled with that color, over its own tab color, until it is seen; off by default.

@@ -404,6 +404,16 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"tab", "alert", "highlight", "color", "multiple",
                        "Use message colors for tab alerts"})
         ->addTo(layout);
+    SettingWidget::checkbox("Fill the tab with the highlight color",
+                            s.fillTabWithHighlightColor)
+        ->conditionallyEnabledBy(s.colorTabHighlightsByMessage)
+        ->setTooltip("When a message with a highlight color highlights a "
+                     "tab, color the whole tab, not only the alert line. "
+                     "This wins over the tab's own color until the tab is "
+                     "seen. New messages without a highlight don't do this.")
+        ->addKeywords({"tab", "alert", "highlight", "color", "fill",
+                       "background", "mention"})
+        ->addTo(layout);
     SettingWidget::checkbox("Show a band for each matching highlight",
                             s.multipleHighlightBands)
         ->setTooltip("When a message matches more than one highlight, keep "

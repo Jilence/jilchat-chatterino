@@ -328,6 +328,11 @@ NotebookTab::NotebookTab(Notebook *notebook)
             this->update();
         },
         this->managedConnections_);
+    getSettings()->fillTabWithHighlightColor.connect(
+        [this](auto, auto) {
+            this->update();
+        },
+        this->managedConnections_);
 
     this->setMouseTracking(true);
 
@@ -1349,8 +1354,16 @@ void NotebookTab::paintEvent(QPaintEvent *)
 
     bool windowFocused = this->window() == QApplication::activeWindow();
 
+    // A highlight with a color fills the whole tab, over its own color
+    const bool fillWithHighlight =
+        getSettings()->colorTabHighlightsByMessage &&
+        getSettings()->fillTabWithHighlightColor && !this->selected_ &&
+        this->highlightState_ == HighlightState::Highlighted &&
+        this->highlightColor_ != nullptr && this->highlightColor_->isValid();
+    const bool useCustomColor = this->hasCustomTabColor() && !fillWithHighlight;
+
     QBrush tabBackground;
-    if (this->hasCustomTabColor())
+    if (useCustomColor)
     {
         // Use custom tab color if set
         QColor customColor = this->getCustomTabColor();
@@ -1415,7 +1428,13 @@ void NotebookTab::paintEvent(QPaintEvent *)
     painter.setRenderHint(QPainter::Antialiasing, tabRadius > 0);
     painter.fillPath(backgroundPath, tabBackground);
 
-    if (this->hasCustomTabColor())
+    if (fillWithHighlight)
+    {
+        painter.fillPath(backgroundPath,
+                         tabColorFill(*this->highlightColor_, this->selected_,
+                                      windowFocused));
+    }
+    else if (useCustomColor)
     {
         painter.fillPath(backgroundPath,
                          tabColorFill(this->customTabColor_, this->selected_,
