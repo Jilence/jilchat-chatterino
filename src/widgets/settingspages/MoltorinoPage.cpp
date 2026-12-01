@@ -724,20 +724,6 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
                      "grid instead of staying on the current picker.")
         ->addTo(*view);
 
-    SettingWidget::checkbox("Show Gigantify emotes in chat",
-                            s.enableGigantifyEmotes)
-        ->setTooltip(
-            "Show Twitch's Gigantify reward and enlarge its selected emote in "
-            "chat. The /gigantify command still works when this is off.")
-        ->addTo(*view);
-
-    SettingWidget::checkbox("Show FFZ giant emotes (FFZ:GE) in chat",
-                            s.enableFfzGiantEmotes)
-        ->setTooltip("Enlarge the last emote of channel point redemptions "
-                     "whose reward has FFZ:GE in its title or prompt, like "
-                     "FrankerFaceZ does.")
-        ->addTo(*view);
-
     view->addDropdown<float>(
             "Twitch GIF size",
             {"Emote size", "0.5x", "Default", "1x", "1.25x", "1.5x", "2x"},

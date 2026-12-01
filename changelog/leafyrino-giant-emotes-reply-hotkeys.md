@@ -1,0 +1,7 @@
+- New Gigantified emotes. Messages redeemed with "Gigantify an Emote" show the emote big, with a setting for its size.
+- New Hotkeys to select the message to reply to. Move the reply target to older or newer messages without the mouse.
+- New Marker for the last read message in the scrollbar.
+- New Always show a tab. A setting per tab keeps it shown when tabs are hidden.
+- Changed Prediction errors. Creating a prediction shows Twitch's error in the dialog.
+- Fixed Stream links ignoring the incognito setting. They open in a private window when that is turned on.
+- Fixed Saved window size after snapping or un-maximizing. The size you see is the one restored.
