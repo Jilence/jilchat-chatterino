@@ -1,0 +1,1 @@
+- New Copy an AutoMod review with C in /automod. It copies the channel, user, state, reason and message. Clicking an action link of a review no longer selects it, so the link doesn't move away before the click.
