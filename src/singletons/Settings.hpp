@@ -592,8 +592,6 @@ public:
     BoolSetting showBadgesDankChat = {"/appearance/badges/dankchat", true};
     BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", false};
     BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", false};
-    BoolSetting showBadgesChatlee = {"/appearance/badges/chatlee", true};
-    BoolSetting showBadgesSolrino = {"/appearance/badges/solrino", true};
     /// Per channel, the emote provider that wins on equal names, as
     /// "<channel>=<provider>" (see util/PreferredEmoteProvider.hpp)
     ChatterinoSetting<std::vector<QString>> preferredEmoteProviderChannels = {
