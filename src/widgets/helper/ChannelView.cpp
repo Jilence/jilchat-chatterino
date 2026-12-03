@@ -2639,6 +2639,8 @@ MessagePtr findReplyTargetInDirection(
     const auto target =
         std::ranges::find_if(currentIt.base(), messages.end(), isReplyable);
     return target == messages.end() ? nullptr : (*target)->getMessagePtr();
+}
+
 bool isAutoModReviewActionLink(Link::Type type)
 {
     switch (type)
