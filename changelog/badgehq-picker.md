@@ -1,0 +1,1 @@
+- New BadgeHQ badges in the badge picker. A BadgeHQ tab picks the badge you wear, the staff badge for developers and contributors, and which supporter badges are animated for Mega Supporters.

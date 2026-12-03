@@ -192,7 +192,39 @@ bool BadgeHQBadges::applyPayload(const QByteArray &payload)
 
     std::unique_lock lock(this->mutex_);
     this->users_ = std::move(users);
+    this->badges_ = std::move(badges);
     return true;
+}
+
+void BadgeHQBadges::setWornBadges(const QString &userID, const QString &staffId,
+                                  const QString &badgeId)
+{
+    {
+        std::unique_lock lock(this->mutex_);
+        std::vector<std::shared_ptr<const Emote>> worn;
+        // The staff badge comes first, as in BadgeHQ's list
+        for (const auto &id : {staffId, badgeId})
+        {
+            if (id.isEmpty())
+            {
+                continue;
+            }
+            if (const auto it = this->badges_.find(id);
+                it != this->badges_.end())
+            {
+                worn.push_back(it->second);
+            }
+        }
+        if (worn.empty())
+        {
+            this->users_.erase(userID);
+        }
+        else
+        {
+            this->users_[userID] = std::move(worn);
+        }
+    }
+    this->badgesUpdated.invoke();
 }
 
 void BadgeHQBadges::reload(std::function<void(bool)> onDone)

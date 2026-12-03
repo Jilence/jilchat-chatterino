@@ -11,6 +11,7 @@
 
 #include <QDateTime>
 #include <QJsonObject>
+#include <QMap>
 #include <QPointer>
 #include <QString>
 #include <QTimer>
@@ -75,6 +76,7 @@ private:
         JilChat,
         Bluzyrino,
         DankChat,
+        BadgeHQ,
         SevenTvBadges,
         SevenTvPaints,
         JiltvPaints,
@@ -113,6 +115,23 @@ private:
     void rebuildChatleeBadges();
     /// Makes the Chatlee badge `slug` the one worn; none if empty.
     void selectChatlee(const QString &slug);
+    void loadBadgeHQBadges(bool force = false);
+    void rebuildBadgeHQBadges();
+    /// A section of BadgeHQ badges to pick one of, or none
+    void addBadgeHQSlot(const QString &title, const QString &noneTooltip,
+                        const QVector<GqlBadge> &options,
+                        const QString &selected,
+                        const std::function<void(const QString &)> &select);
+    /// Takes over the user as BadgeHQ describes it
+    void applyBadgeHQUser(const QJsonObject &user);
+    /// Sends one change of the user's BadgeHQ badges
+    void putBadgeHQ(const QJsonObject &body, const QString &doneMessage);
+    /// Makes the BadgeHQ badge `badgeId` the one worn; none if empty.
+    void selectBadgeHQ(const QString &badgeId);
+    /// The same for the staff slot of developers and contributors
+    void selectBadgeHQStaff(const QString &badgeId);
+    /// Whether the supporter badge `badgeId` moves (Mega Supporters)
+    void setBadgeHQAnimated(const QString &badgeId, bool on);
     void loadJilChatBadges(bool force = false);
     void rebuildJilChatBadges();
     /// Makes the badge with `slug` the one shown in chat; none if empty.
@@ -214,6 +233,7 @@ private:
     QPushButton *jilChatTabButton_{};
     QPushButton *bluzyrinoTabButton_{};
     QPushButton *dankChatTabButton_{};
+    QPushButton *badgeHQTabButton_{};
     QPushButton *sevenTvBadgeTabButton_{};
     QPushButton *sevenTvPaintTabButton_{};
     QPushButton *jiltvPaintTabButton_{};
@@ -269,6 +289,15 @@ private:
     QString chatleeSelected_;
     bool chatleeLoading_ = false;
     bool chatleeLoaded_ = false;
+    /// The BadgeHQ badges the user owns, and the staff ones
+    QVector<GqlBadge> badgeHQBadges_;
+    QString badgeHQSelected_;
+    QVector<GqlBadge> badgeHQStaff_;
+    QString badgeHQStaffSelected_;
+    /// Supporter badge id -> whether it moves (Mega Supporters only)
+    QMap<QString, bool> badgeHQAnimated_;
+    bool badgeHQLoading_ = false;
+    bool badgeHQLoaded_ = false;
 
     /// A JilChat badge and whether the user owns it. `badge.id` is its slug.
     struct JilChatBadgeOption {
