@@ -35,6 +35,12 @@ public:
     /// GUI thread.
     void reload(std::function<void(bool)> onDone);
 
+    /// Shows the staff badge `staffId` and the badge `badgeId` (each none if
+    /// empty) as the ones `userID` wears until the next list, which BadgeHQ
+    /// caches for a few minutes.
+    void setWornBadges(const QString &userID, const QString &staffId,
+                       const QString &badgeId);
+
     pajlada::Signals::NoArgSignal badgesUpdated;
 
 private:
@@ -46,6 +52,7 @@ private:
     boost::unordered_flat_map<QString,
                               std::vector<std::shared_ptr<const Emote>>>
         users_;
+    boost::unordered_flat_map<QString, std::shared_ptr<const Emote>> badges_;
     QByteArray lastPayload_;
     QTimer refreshTimer_;
     bool requestInFlight_ = false;

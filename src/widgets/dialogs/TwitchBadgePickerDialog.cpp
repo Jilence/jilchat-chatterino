@@ -16,6 +16,7 @@
 #include "messages/layouts/MessageLayout.hpp"
 #include "messages/layouts/MessageLayoutContext.hpp"
 #include "messages/MessageBuilder.hpp"
+#include "providers/badgehq/BadgeHQBadges.hpp"
 #include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/chatlee/ChatleeBadges.hpp"
@@ -2113,6 +2114,7 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
         makeTab(paintTabRow, "Bluzyrino", View::Bluzyrino);
     this->jilChatTabButton_ = makeTab(paintTabRow, "JilChat", View::JilChat);
     this->dankChatTabButton_ = makeTab(paintTabRow, "DankChat", View::DankChat);
+    this->badgeHQTabButton_ = makeTab(paintTabRow, "BadgeHQ", View::BadgeHQ);
     this->sevenTvPaintTabButton_ =
         makeTab(paintTabRow, "7TV Paint", View::SevenTvPaints);
     tabRows->addLayout(paintTabRow);
@@ -2375,7 +2377,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
-        this->view_ != View::SevenTvBadges &&
+        this->view_ != View::BadgeHQ && this->view_ != View::SevenTvBadges &&
         this->view_ != View::SevenTvPaints && this->view_ != View::Order &&
         this->view_ != View::JiltvPaints && this->view_ != View::JiltvBadges &&
         this->view_ != View::JiltvFrames)
@@ -2416,6 +2418,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::DankChat)
     {
         this->rebuildDankChat();
+    }
+    else if (this->view_ == View::BadgeHQ)
+    {
+        this->rebuildBadgeHQBadges();
     }
     else if (this->view_ == View::Bluzyrino)
     {
@@ -2934,6 +2940,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->jilChatTabButton_->setChecked(view == View::JilChat);
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
     this->dankChatTabButton_->setChecked(view == View::DankChat);
+    this->badgeHQTabButton_->setChecked(view == View::BadgeHQ);
     this->sevenTvBadgeTabButton_->setChecked(view == View::SevenTvBadges);
     this->sevenTvPaintTabButton_->setChecked(view == View::SevenTvPaints);
     this->jiltvPaintTabButton_->setChecked(view == View::JiltvPaints);
@@ -2968,6 +2975,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::DankChat)
     {
         this->loadDankChat(false);
+    }
+    else if (view == View::BadgeHQ)
+    {
+        this->loadBadgeHQBadges(false);
     }
     else if (view == View::SevenTvBadges || view == View::SevenTvPaints)
     {
@@ -4614,6 +4625,332 @@ void TwitchBadgePickerDialog::selectChatlee(const QString &slug)
             self->loadChatleeBadges(true);
         })
         .execute();
+}
+
+namespace {
+
+/// The badges of a BadgeHQ slot ("badge" or "staff"): what is owned and
+/// which one is worn.
+QVector<GqlBadge> parseBadgeHQSlot(const QJsonObject &slot, QString &selected)
+{
+    QVector<GqlBadge> options;
+    selected = slot.value("selected").toString();
+    for (const auto &value : slot.value("owned").toArray())
+    {
+        const auto owned = value.toObject();
+        const auto id = owned.value("id").toString();
+        const auto image = owned.value("image").toString();
+        if (id.isEmpty() || !image.startsWith(u"https://"))
+        {
+            continue;
+        }
+        options.push_back({
+            .id = id,
+            .setID = id,
+            .title = owned.value("title").toString(id),
+            .description = owned.value("description").toString(),
+            .image1x = image,
+            .image2x = image,
+            .image4x = image,
+        });
+    }
+    return options;
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::addBadgeHQSlot(
+    const QString &title, const QString &noneTooltip,
+    const QVector<GqlBadge> &options, const QString &selected,
+    const std::function<void(const QString &)> &select)
+{
+    const auto needle = this->searchQuery_.trimmed();
+    auto *label = new QLabel(title, this->contentWidget_);
+    label->setObjectName("TwitchBadgePickerSectionLabel");
+    this->contentLayout_->addWidget(label);
+
+    const int gridColumns = this->badgeGridColumns();
+    auto *gridWidget = new QWidget(this->contentWidget_);
+    auto *grid = new QGridLayout(gridWidget);
+    grid->setContentsMargins(0, 0, 0, 0);
+    grid->setSpacing(BADGE_GRID_SPACING);
+
+    int row = 0;
+    int col = 0;
+    const auto next = [&] {
+        if (++col >= gridColumns)
+        {
+            col = 0;
+            ++row;
+        }
+    };
+
+    if (needle.isEmpty())
+    {
+        auto *noBadgeTile = new NoBadgeTileButton(gridWidget);
+        noBadgeTile->setToolTip(noneTooltip);
+        noBadgeTile->setEnabled(!this->actionInFlight_);
+        noBadgeTile->setSelected(selected.isEmpty());
+        QObject::connect(noBadgeTile, &QPushButton::clicked, this, [select] {
+            select({});
+        });
+        grid->addWidget(noBadgeTile, row, col);
+        next();
+    }
+
+    int shown = 0;
+    for (const auto &badge : options)
+    {
+        if (!badgeMatchesSearch(badge, needle))
+        {
+            continue;
+        }
+        auto *tile = new BadgeTileButton(badge, gridWidget);
+        tile->setSelected(badge.id == selected);
+        tile->setEnabled(!this->actionInFlight_);
+        QObject::connect(tile, &QPushButton::clicked, this,
+                         [select, id = badge.id] {
+                             select(id);
+                         });
+        grid->addWidget(tile, row, col);
+        ++shown;
+        next();
+    }
+
+    if (shown == 0 && !needle.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("No matching badges."), this->contentWidget_));
+        return;
+    }
+
+    this->contentLayout_->addWidget(gridWidget);
+}
+
+void TwitchBadgePickerDialog::rebuildBadgeHQBadges()
+{
+    if (this->badgeHQLoading_ || !this->badgeHQLoaded_)
+    {
+        return;
+    }
+
+    if (this->badgeHQBadges_.isEmpty() && this->badgeHQStaff_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any BadgeHQ badges yet. Get them "
+                           "on badgehq.xyz."),
+            this->contentWidget_));
+        return;
+    }
+
+    if (!this->badgeHQBadges_.isEmpty())
+    {
+        this->addBadgeHQSlot(QStringLiteral("BadgeHQ badge"),
+                             QStringLiteral("No BadgeHQ badge"),
+                             this->badgeHQBadges_, this->badgeHQSelected_,
+                             [this](const QString &id) {
+                                 this->selectBadgeHQ(id);
+                             });
+    }
+
+    // Developers and contributors wear their staff badge in a slot of its own
+    if (!this->badgeHQStaff_.isEmpty())
+    {
+        this->addBadgeHQSlot(QStringLiteral("BadgeHQ staff badge"),
+                             QStringLiteral("No staff badge"),
+                             this->badgeHQStaff_, this->badgeHQStaffSelected_,
+                             [this](const QString &id) {
+                                 this->selectBadgeHQStaff(id);
+                             });
+    }
+
+    // Mega Supporters pick which of their supporter badges move
+    if (!this->badgeHQAnimated_.isEmpty())
+    {
+        auto *label =
+            new QLabel(QStringLiteral("Animated badges"), this->contentWidget_);
+        label->setObjectName("TwitchBadgePickerSectionLabel");
+        this->contentLayout_->addWidget(label);
+        for (auto it = this->badgeHQAnimated_.cbegin();
+             it != this->badgeHQAnimated_.cend(); ++it)
+        {
+            QString title = it.key();
+            for (const auto &badge : std::as_const(this->badgeHQBadges_))
+            {
+                if (badge.id == it.key())
+                {
+                    title = badge.title;
+                    break;
+                }
+            }
+            auto *check = new QCheckBox(title, this->contentWidget_);
+            check->setChecked(it.value());
+            check->setEnabled(!this->actionInFlight_);
+            QObject::connect(check, &QCheckBox::toggled, this,
+                             [this, id = it.key()](bool on) {
+                                 this->setBadgeHQAnimated(id, on);
+                             });
+            this->contentLayout_->addWidget(check);
+        }
+    }
+}
+
+void TwitchBadgePickerDialog::loadBadgeHQBadges(bool force)
+{
+    if (this->badgeHQLoading_ || (this->badgeHQLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to pick a BadgeHQ "
+                                       "badge."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->badgeHQLoading_ = true;
+    this->setStatus("Loading BadgeHQ badges...");
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    // Every badge the account owns, and which ones it wears
+    NetworkRequest(
+        QStringLiteral("https://www.badgehq.xyz/api/v1/users/twitch/") +
+        account->getUserId())
+        .header("Accept", "application/json")
+        .timeout(15000)
+        .onSuccess([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->applyBadgeHQUser(result.parseJson());
+            self->badgeHQLoading_ = false;
+            self->badgeHQLoaded_ = true;
+            self->setStatus({});
+            self->rebuildContent();
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->badgeHQLoading_ = false;
+            self->setStatus(QStringLiteral("Could not load BadgeHQ badges: %1")
+                                .arg(result.formatError()),
+                            true);
+            self->rebuildContent();
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::applyBadgeHQUser(const QJsonObject &user)
+{
+    this->badgeHQBadges_ = parseBadgeHQSlot(user.value("badge").toObject(),
+                                            this->badgeHQSelected_);
+    this->badgeHQStaff_ = parseBadgeHQSlot(user.value("staff").toObject(),
+                                           this->badgeHQStaffSelected_);
+    this->badgeHQAnimated_.clear();
+    const auto animated = user.value("animated").toObject();
+    for (auto it = animated.begin(); it != animated.end(); ++it)
+    {
+        this->badgeHQAnimated_.insert(it.key(), it.value().toBool());
+    }
+}
+
+void TwitchBadgePickerDialog::putBadgeHQ(const QJsonObject &body,
+                                         const QString &doneMessage)
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account->isAnon())
+    {
+        return;
+    }
+
+    this->actionInFlight_ = true;
+    this->rebuildContent();
+
+    // BadgeHQ asks Twitch who the token belongs to, so it can only change
+    // the user's own badges
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto userId = account->getUserId();
+    NetworkRequest(QStringLiteral("https://www.badgehq.xyz/api/v1/users/"
+                                  "twitch/") +
+                       userId + QStringLiteral("/badge"),
+                   NetworkRequestType::Put)
+        .header("Authorization", "Bearer " + account->getOAuthToken().toUtf8())
+        .header("Accept", "application/json")
+        .json(body)
+        .timeout(15000)
+        .onSuccess([self, doneMessage, userId](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            // The answer is the user as it is now
+            self->applyBadgeHQUser(result.parseJson());
+            self->channel_->addSystemMessage(doneMessage);
+            self->rebuildContent();
+            // BadgeHQ caches its list for a few minutes, so the chat shows
+            // the pick right away from here
+            if (auto *badgeHQ = getApp()->getBadgeHQBadges())
+            {
+                badgeHQ->setWornBadges(userId, self->badgeHQStaffSelected_,
+                                       self->badgeHQSelected_);
+            }
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            const auto code = result.parseJson().value("error").toString();
+            self->setStatus(
+                QStringLiteral("Could not change the BadgeHQ badge: %1")
+                    .arg(code.isEmpty() ? result.formatError() : code),
+                true);
+            self->badgeHQLoaded_ = false;
+            self->loadBadgeHQBadges(true);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::selectBadgeHQ(const QString &badgeId)
+{
+    this->badgeHQSelected_ = badgeId;
+    this->putBadgeHQ(
+        {{"badge", badgeId.isEmpty() ? QJsonValue(QJsonValue::Null)
+                                     : QJsonValue(badgeId)}},
+        badgeId.isEmpty()
+            ? QStringLiteral("BadgeHQ badge cleared.")
+            : QStringLiteral("BadgeHQ badge set to: %1").arg(badgeId));
+}
+
+void TwitchBadgePickerDialog::selectBadgeHQStaff(const QString &badgeId)
+{
+    this->badgeHQStaffSelected_ = badgeId;
+    this->putBadgeHQ(
+        {{"staff", badgeId.isEmpty() ? QJsonValue(QJsonValue::Null)
+                                     : QJsonValue(badgeId)}},
+        badgeId.isEmpty()
+            ? QStringLiteral("BadgeHQ staff badge cleared.")
+            : QStringLiteral("BadgeHQ staff badge set to: %1").arg(badgeId));
+}
+
+void TwitchBadgePickerDialog::setBadgeHQAnimated(const QString &badgeId,
+                                                 bool on)
+{
+    this->badgeHQAnimated_.insert(badgeId, on);
+    this->putBadgeHQ(
+        {{"animated", QJsonObject{{"badge", badgeId}, {"on", on}}}},
+        on ? QStringLiteral("BadgeHQ badge %1 is animated now.").arg(badgeId)
+           : QStringLiteral("BadgeHQ badge %1 is still now.").arg(badgeId));
 }
 
 void TwitchBadgePickerDialog::selectSolrino(const QString &badgeId)
