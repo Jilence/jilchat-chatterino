@@ -153,6 +153,9 @@ private:
         QString frame;
         /// Profile banner ID: {cdn}/banners/{id}/card.webp
         QString banner;
+        /// The same look in every channel (no outfits): the answer serves
+        /// lookups in other channels too.
+        bool uniform = false;
     };
 
     /// Returns the cached answer for `login` in `channel`, and queues a
@@ -167,6 +170,10 @@ private:
     /// The login has outfits or presets in some channels: every channel it
     /// is cached for is asked again, past the API's cache. GUI thread.
     void refreshWorn(const QString &login);
+    /// Stores an answer of /v1/chat/twitch (looks and personal emotes) for
+    /// the cache keys `keys`; drops them from both pending sets.
+    void storeCombined(const QStringList &keys, const QJsonObject &root,
+                       bool fresh);
     void refreshPersonal(const QString &login);
     void applyCatalog(const QJsonObject &root);
     /// Points paints with day phases at the look for now; repaints the chat
@@ -186,6 +193,12 @@ private:
     QSet<QString> inFlight_;
     /// Pending keys to ask for past the API's cache (after a change).
     QSet<QString> fresh_;
+    /// Login to a cache key whose answer is the same in every channel.
+    std::unordered_map<QString, QString> wornUniform_;
+    std::unordered_map<QString, QString> personalUniform_;
+    /// The API answered 404 for /v1/chat/twitch (an older server): ask the
+    /// separate endpoints instead.
+    std::atomic<bool> combinedUnsupported_{false};
     bool flushScheduled_ = false;
     std::unordered_map<QString, std::shared_ptr<const EmoteMap>> channels_;
     std::shared_ptr<const EmoteMap> global_;
@@ -194,6 +207,8 @@ private:
     struct Personal {
         std::shared_ptr<const EmoteMap> emotes;
         QDateTime fetched;
+        /// The same emotes in every channel (no presets).
+        bool uniform = false;
     };
     /// By "login#channel" like worn_. Guarded by mutex_.
     std::unordered_map<QString, Personal> personal_;

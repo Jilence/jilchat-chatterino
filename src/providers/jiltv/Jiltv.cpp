@@ -44,7 +44,11 @@ namespace {
 
 constexpr int LOOKUP_BATCH = 100;
 constexpr int LOOKUP_DELAY_MS = 150;
-constexpr qint64 WORN_TTL_SECS = 5 * 60;
+/// Changes arrive as events (user.cosmetics, user.personal_emotes), so
+/// answers can be kept long; at 5 minutes every visible name was asked again
+/// whenever the chat was drawn after that.
+constexpr qint64 WORN_TTL_SECS = 30 * 60;
+constexpr qint64 PERSONAL_TTL_SECS = 15 * 60;
 constexpr int CATALOG_INTERVAL_MS = 10 * 60 * 1000;
 /// A presence expires after 10 minutes
 constexpr int PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
@@ -438,14 +442,26 @@ std::optional<Jiltv::Worn> Jiltv::worn(const QString &login,
     const auto key = cacheKey(login, channel);
     const std::scoped_lock lock(this->mutex_);
     std::optional<Worn> out;
+    const auto now = QDateTime::currentDateTimeUtc();
     const auto it = this->worn_.find(key);
     if (it != this->worn_.end())
     {
         out = it->second;
-        if (it->second.fetched.secsTo(QDateTime::currentDateTimeUtc()) <
-            WORN_TTL_SECS)
+        if (it->second.fetched.secsTo(now) < WORN_TTL_SECS)
         {
             return out;
+        }
+    }
+    // The same look everywhere: an answer for another channel (or none)
+    // will do, so a chatter isn't asked again for every open split.
+    if (const auto u = this->wornUniform_.find(keyLogin(key));
+        u != this->wornUniform_.end() && u->second != key)
+    {
+        const auto other = this->worn_.find(u->second);
+        if (other != this->worn_.end() && other->second.uniform &&
+            other->second.fetched.secsTo(now) < WORN_TTL_SECS)
+        {
+            return other->second;
         }
     }
     if (!this->inFlight_.contains(key))
@@ -480,6 +496,7 @@ bool Jiltv::storeWorn(const QString &key, const QString &paint,
         .fetched = QDateTime::currentDateTimeUtc(),
         .frame = newFrame,
         .banner = newBanner,
+        .uniform = slot.uniform,
     };
     return changed;
 }
@@ -539,6 +556,47 @@ void Jiltv::flushLookups()
         }
     };
 
+    if (!this->combinedUnsupported_)
+    {
+        // One request for the look and the personal emotes.
+        NetworkRequest(lookupUrl(this->apiUrl(),
+                                 QStringLiteral("/v1/chat/twitch"), batch,
+                                 channel, fresh))
+            .timeout(20000)
+            .onSuccess([this, batch, fresh](const NetworkResult &result) {
+                {
+                    const std::scoped_lock lock(this->mutex_);
+                    for (const auto &key : batch)
+                    {
+                        this->inFlight_.remove(key);
+                    }
+                }
+                this->storeCombined(batch, result.parseJson(), fresh);
+            })
+            .onError([this, batch, finish](const NetworkResult &result) {
+                if (result.status() == 404)
+                {
+                    this->combinedUnsupported_ = true;
+                    // An older server: ask again the separate way.
+                    {
+                        const std::scoped_lock lock(this->mutex_);
+                        for (const auto &key : batch)
+                        {
+                            this->pending_.insert(key);
+                        }
+                    }
+                    finish({}, false);
+                    QTimer::singleShot(0, [this] {
+                        this->flushLookups();
+                    });
+                    return;
+                }
+                finish({}, false);
+            })
+            .execute();
+        return;
+    }
+
     NetworkRequest(lookupUrl(this->apiUrl(),
                              QStringLiteral("/v1/cosmetics/twitch"), batch,
                              channel, fresh))
@@ -550,6 +608,65 @@ void Jiltv::flushLookups()
             finish({}, false);
         })
         .execute();
+}
+
+void Jiltv::storeCombined(const QStringList &keys, const QJsonObject &root,
+                          bool fresh)
+{
+    const auto users = root.value("users").toObject();
+    const auto cdn = root.value("cdn").toString();
+    const auto now = QDateTime::currentDateTimeUtc();
+    bool changed = false;
+    bool badgeChanged = false;
+    {
+        const std::scoped_lock lock(this->mutex_);
+        for (const auto &key : keys)
+        {
+            const auto login = keyLogin(key);
+            // Chatters with nothing are left out of the answer.
+            const auto u = users.value(login).toObject();
+            changed |= this->storeWorn(
+                key, u.value("p").toString(), u.value("b").toString(),
+                u.value("d").toString(), u.value("bn").toString(),
+                badgeChanged);
+            const bool sameLook = !u.value("o").toBool();
+            this->worn_[key].uniform = sameLook;
+            if (sameLook)
+            {
+                this->wornUniform_[login] = key;
+            }
+            else
+            {
+                this->wornUniform_.erase(login);
+            }
+            this->pending_.remove(key);
+
+            const bool sameEmotes = !u.value("pc").toBool();
+            this->personal_[key] = {
+                .emotes = std::make_shared<const EmoteMap>(parseEmotes(
+                    u.value("e").toArray(), cdn, QStringLiteral("Personal"))),
+                .fetched = now,
+                .uniform = sameEmotes,
+            };
+            if (sameEmotes)
+            {
+                this->personalUniform_[login] = key;
+            }
+            else
+            {
+                this->personalUniform_.erase(login);
+            }
+            this->personalPending_.remove(key);
+        }
+    }
+    if (changed)
+    {
+        getApp()->getWindows()->invalidateChannelViewBuffers();
+    }
+    if (fresh && badgeChanged)
+    {
+        WindowManager::notifyBadgesUpdated();
+    }
 }
 
 void Jiltv::refreshWorn(const QString &login)
@@ -1091,11 +1208,26 @@ std::optional<EmotePtr> Jiltv::personalEmote(const QString &login,
     const std::scoped_lock lock(this->mutex_);
     std::shared_ptr<const EmoteMap> emotes;
     bool fresh = false;
+    const auto now = QDateTime::currentDateTimeUtc();
     if (const auto it = this->personal_.find(key); it != this->personal_.end())
     {
         emotes = it->second.emotes;
-        fresh = it->second.fetched.secsTo(QDateTime::currentDateTimeUtc()) <
-                WORN_TTL_SECS;
+        fresh = it->second.fetched.secsTo(now) < PERSONAL_TTL_SECS;
+    }
+    // The same emotes everywhere: another channel's answer will do.
+    if (!fresh)
+    {
+        if (const auto u = this->personalUniform_.find(keyLogin(key));
+            u != this->personalUniform_.end() && u->second != key)
+        {
+            const auto other = this->personal_.find(u->second);
+            if (other != this->personal_.end() && other->second.uniform &&
+                other->second.fetched.secsTo(now) < PERSONAL_TTL_SECS)
+            {
+                emotes = other->second.emotes;
+                fresh = true;
+            }
+        }
     }
     if (!fresh && !this->personalInFlight_.contains(key))
     {
@@ -1149,6 +1281,36 @@ void Jiltv::flushPersonalLookups()
             this->personalInFlight_.remove(key);
         }
     };
+    if (!this->combinedUnsupported_)
+    {
+        NetworkRequest(lookupUrl(this->apiUrl(),
+                                 QStringLiteral("/v1/chat/twitch"), batch,
+                                 channel, fresh))
+            .timeout(20000)
+            .onSuccess([this, batch, fresh, done](const NetworkResult &result) {
+                done();
+                this->storeCombined(batch, result.parseJson(), fresh);
+            })
+            .onError([this, batch, done](const NetworkResult &result) {
+                done();
+                if (result.status() == 404)
+                {
+                    this->combinedUnsupported_ = true;
+                    {
+                        const std::scoped_lock lock(this->mutex_);
+                        for (const auto &key : batch)
+                        {
+                            this->personalPending_.insert(key);
+                        }
+                    }
+                    QTimer::singleShot(0, [this] {
+                        this->flushPersonalLookups();
+                    });
+                }
+            })
+            .execute();
+        return;
+    }
     NetworkRequest(lookupUrl(this->apiUrl(),
                              QStringLiteral("/v1/personal-emotes/twitch"),
                              batch, channel, fresh))
@@ -1198,8 +1360,20 @@ std::shared_ptr<const EmoteMap> Jiltv::personalEmotes(
         return nullptr;
     }
     const std::scoped_lock lock(this->mutex_);
-    const auto it = this->personal_.find(cacheKey(login, channel));
-    return it == this->personal_.end() ? nullptr : it->second.emotes;
+    const auto key = cacheKey(login, channel);
+    if (const auto it = this->personal_.find(key); it != this->personal_.end())
+    {
+        return it->second.emotes;
+    }
+    const auto u = this->personalUniform_.find(keyLogin(key));
+    if (u == this->personalUniform_.end())
+    {
+        return nullptr;
+    }
+    const auto other = this->personal_.find(u->second);
+    return other != this->personal_.end() && other->second.uniform
+               ? other->second.emotes
+               : nullptr;
 }
 
 QString Jiltv::channelSetName(const QString &roomId) const
