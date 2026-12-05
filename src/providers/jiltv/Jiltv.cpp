@@ -625,10 +625,10 @@ void Jiltv::storeCombined(const QStringList &keys, const QJsonObject &root,
             const auto login = keyLogin(key);
             // Chatters with nothing are left out of the answer.
             const auto u = users.value(login).toObject();
-            changed |= this->storeWorn(
-                key, u.value("p").toString(), u.value("b").toString(),
-                u.value("d").toString(), u.value("bn").toString(),
-                badgeChanged);
+            changed |= this->storeWorn(key, u.value("p").toString(),
+                                       u.value("b").toString(),
+                                       u.value("d").toString(),
+                                       u.value("bn").toString(), badgeChanged);
             const bool sameLook = !u.value("o").toBool();
             this->worn_[key].uniform = sameLook;
             if (sameLook)
