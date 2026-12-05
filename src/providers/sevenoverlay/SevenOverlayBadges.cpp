@@ -114,7 +114,8 @@ std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
         return nullptr;
     }
 
-    auto tooltip = u"7Overlay "_s + (name.isEmpty() ? id : name).toHtmlEscaped();
+    auto tooltip =
+        u"7Overlay "_s + (name.isEmpty() ? id : name).toHtmlEscaped();
     if (!description.isEmpty())
     {
         tooltip += u"<br>"_s + description.toHtmlEscaped();
@@ -249,8 +250,8 @@ void SevenOverlayBadges::requestUserBadge(const QString &userID)
         this->requestsInFlight_.insert(userID);
     }
 
-    const auto url = QString::fromLatin1(API_ROOT) + u"/users/" + userID +
-                     u"/badges";
+    const auto url =
+        QString::fromLatin1(API_ROOT) + u"/users/" + userID + u"/badges";
 
     NetworkRequest(url)
         .header("Accept", "application/json")
