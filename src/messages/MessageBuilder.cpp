@@ -62,6 +62,7 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
 #include "providers/twitch/UserColor.hpp"
+#include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
@@ -1722,6 +1723,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
         MessageElementFlag::BadgeMoltorino,
         MessageElementFlag::BadgeBluzyrino,
         MessageElementFlag::BadgeSolrino,
+        MessageElementFlag::BadgeSevenOverlay,
         MessageElementFlag::BadgeBChat,
         MessageElementFlag::BadgeWydios,
         MessageElementFlag::BadgeSevenTV,
@@ -1748,6 +1750,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendMoltorinoBadges(message.userID);
     builder.appendBluzyrinoBadges(message.userID);
     builder.appendSolrinoBadges(message.userID);
+    builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
     builder.appendSeventvBadges(message.userID);
@@ -2673,6 +2676,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendMoltorinoBadges(userID);
         builder.appendBluzyrinoBadges(userID);
         builder.appendSolrinoBadges(userID);
+        builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
         builder.appendSeventvBadges(userID);
@@ -4392,6 +4396,22 @@ void MessageBuilder::appendSolrinoBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendSevenOverlayBadges(const QString &userID)
+{
+    // 7Overlay is asked per user, so not at all while its badges are off
+    if (!getSettings()->showBadgesSevenOverlay)
+    {
+        return;
+    }
+    for (const auto &badge :
+         getApp()->getSevenOverlayBadges()->getBadges({userID}))
+    {
+        this->emplace<BadgeElement>(badge,
+                                    MessageElementFlag::BadgeSevenOverlay);
+        this->message().externalBadges.emplace_back(badge->name.string);
+    }
+}
+
 void MessageBuilder::appendBChatBadges(const QString &userID)
 {
     for (const auto &badge : getApp()->getBChatBadges()->getBadges(userID))
@@ -4793,6 +4813,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendMoltorinoBadges(userId);
     builder.appendBluzyrinoBadges(userId);
     builder.appendSolrinoBadges(userId);
+    builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);
     builder.appendSeventvBadges(userId);

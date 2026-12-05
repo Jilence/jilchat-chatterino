@@ -891,6 +891,7 @@ c2.MessageElementFlag = {
     BadgeChatlee = 0,
     BadgeEnhancer = 0,
     BadgeBChat = 0,
+    BadgeSevenOverlay = 0,
     Badges = 0,
     ChannelName = 0,
     BitsAmount = 0,

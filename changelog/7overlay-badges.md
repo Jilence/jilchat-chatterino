@@ -1,0 +1,1 @@
+- New 7Overlay badges. The badge a 7Overlay user picked shows before the BChat badge and can be turned on in Settings > General > Badges.
