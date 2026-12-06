@@ -55,8 +55,8 @@ bool validBadgeId(const QString &id)
 QString imageUrl(const QString &id, const QString &format, int size,
                  const QString &version)
 {
-    QUrl url(QString::fromLatin1(API_ROOT) + u"/badges/" + id + u"/image." +
-             format);
+    QUrl url(QString::fromLatin1(API_ROOT) + QStringLiteral("/badges/") + id +
+             QStringLiteral("/image.") + format);
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("size"), QString::number(size));
     if (!version.isEmpty())
@@ -302,7 +302,8 @@ void SevenOverlayBadges::requestBadges()
     }
     this->requestInFlight_ = true;
 
-    NetworkRequest request(QString::fromLatin1(API_ROOT) + u"/badges/all");
+    NetworkRequest request(QString::fromLatin1(API_ROOT) +
+                           QStringLiteral("/badges/all"));
     request =
         std::move(request).header("Accept", "application/json").timeout(15000);
     if (!this->etag_.isEmpty())

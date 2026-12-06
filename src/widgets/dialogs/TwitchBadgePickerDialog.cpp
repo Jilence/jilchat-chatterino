@@ -4976,8 +4976,9 @@ QString sevenOverlayImage(const QString &id, const QJsonObject &badge, int size)
     const auto images = badge.value("images").toObject();
     const auto format = images.contains("webp") ? QStringLiteral("webp")
                                                 : QStringLiteral("png");
-    QUrl url(QString::fromLatin1(SEVEN_OVERLAY_API) + u"/badges/" + id +
-             u"/image." + format);
+    QUrl url(QString::fromLatin1(SEVEN_OVERLAY_API) +
+             QStringLiteral("/badges/") + id + QStringLiteral("/image.") +
+             format);
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("size"), QString::number(size));
     const auto version = badge.value("image_version").toString();
@@ -5053,8 +5054,9 @@ void TwitchBadgePickerDialog::loadSevenOverlayBadges(bool force)
     };
 
     // The badges the user owns, then the catalog for their names and art
-    NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) + u"/users/" +
-                   account->getUserId() + u"/badges")
+    NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) +
+                   QStringLiteral("/users/") + account->getUserId() +
+                   QStringLiteral("/badges"))
         .header("Accept", "application/json")
         .timeout(15000)
         .onSuccess([self, fail](const NetworkResult &userResult) {
@@ -5063,7 +5065,8 @@ void TwitchBadgePickerDialog::loadSevenOverlayBadges(bool force)
                 return;
             }
             const auto user = userResult.parseJson();
-            NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) + u"/badges")
+            NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) +
+                           QStringLiteral("/badges"))
                 .header("Accept", "application/json")
                 .timeout(15000)
                 .onSuccess([self, user](const NetworkResult &result) {
@@ -5136,9 +5139,9 @@ void TwitchBadgePickerDialog::selectSevenOverlay(const QString &badgeId)
     // the user's own badge
     const QPointer<TwitchBadgePickerDialog> self = this;
     const auto userId = account->getUserId();
-    NetworkRequest(
-        QString::fromLatin1(SEVEN_OVERLAY_API) + u"/badges/me/active",
-        NetworkRequestType::Put)
+    NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) +
+                       QStringLiteral("/badges/me/active"),
+                   NetworkRequestType::Put)
         .header("Authorization", "Bearer " + account->getOAuthToken().toUtf8())
         .header("Client-Id", account->getOAuthClient().toUtf8())
         .header("Accept", "application/json")
