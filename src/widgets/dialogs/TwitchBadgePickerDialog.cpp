@@ -26,6 +26,7 @@
 #include "providers/jiltv/JiltvAuth.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/paints/Paint.hpp"
 #include "providers/seventv/SeventvPaints.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
@@ -2115,6 +2116,8 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     this->jilChatTabButton_ = makeTab(paintTabRow, "JilChat", View::JilChat);
     this->dankChatTabButton_ = makeTab(paintTabRow, "DankChat", View::DankChat);
     this->badgeHQTabButton_ = makeTab(paintTabRow, "BadgeHQ", View::BadgeHQ);
+    this->sevenOverlayTabButton_ =
+        makeTab(paintTabRow, "7Overlay", View::SevenOverlay);
     this->sevenTvPaintTabButton_ =
         makeTab(paintTabRow, "7TV Paint", View::SevenTvPaints);
     tabRows->addLayout(paintTabRow);
@@ -2377,7 +2380,8 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Moltorino && this->view_ != View::Solrino &&
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
-        this->view_ != View::BadgeHQ && this->view_ != View::SevenTvBadges &&
+        this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
+        this->view_ != View::SevenTvBadges &&
         this->view_ != View::SevenTvPaints && this->view_ != View::Order &&
         this->view_ != View::JiltvPaints && this->view_ != View::JiltvBadges &&
         this->view_ != View::JiltvFrames)
@@ -2422,6 +2426,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::BadgeHQ)
     {
         this->rebuildBadgeHQBadges();
+    }
+    else if (this->view_ == View::SevenOverlay)
+    {
+        this->rebuildSevenOverlayBadges();
     }
     else if (this->view_ == View::Bluzyrino)
     {
@@ -2941,6 +2949,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->bluzyrinoTabButton_->setChecked(view == View::Bluzyrino);
     this->dankChatTabButton_->setChecked(view == View::DankChat);
     this->badgeHQTabButton_->setChecked(view == View::BadgeHQ);
+    this->sevenOverlayTabButton_->setChecked(view == View::SevenOverlay);
     this->sevenTvBadgeTabButton_->setChecked(view == View::SevenTvBadges);
     this->sevenTvPaintTabButton_->setChecked(view == View::SevenTvPaints);
     this->jiltvPaintTabButton_->setChecked(view == View::JiltvPaints);
@@ -2979,6 +2988,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::BadgeHQ)
     {
         this->loadBadgeHQBadges(false);
+    }
+    else if (view == View::SevenOverlay)
+    {
+        this->loadSevenOverlayBadges(false);
     }
     else if (view == View::SevenTvBadges || view == View::SevenTvPaints)
     {
@@ -4951,6 +4964,242 @@ void TwitchBadgePickerDialog::setBadgeHQAnimated(const QString &badgeId,
         {{"animated", QJsonObject{{"badge", badgeId}, {"on", on}}}},
         on ? QStringLiteral("BadgeHQ badge %1 is animated now.").arg(badgeId)
            : QStringLiteral("BadgeHQ badge %1 is still now.").arg(badgeId));
+}
+
+namespace {
+
+constexpr auto SEVEN_OVERLAY_API = "https://7overlay.com/api/public";
+
+/// A 7Overlay badge image at `size` pixels, with the version digest
+QString sevenOverlayImage(const QString &id, const QJsonObject &badge, int size)
+{
+    const auto images = badge.value("images").toObject();
+    const auto format = images.contains("webp") ? QStringLiteral("webp")
+                                                : QStringLiteral("png");
+    QUrl url(QString::fromLatin1(SEVEN_OVERLAY_API) + u"/badges/" + id +
+             u"/image." + format);
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("size"), QString::number(size));
+    const auto version = badge.value("image_version").toString();
+    if (!version.isEmpty())
+    {
+        query.addQueryItem(QStringLiteral("v"), version);
+    }
+    url.setQuery(query);
+    return url.toString();
+}
+
+}  // namespace
+
+void TwitchBadgePickerDialog::rebuildSevenOverlayBadges()
+{
+    if (this->sevenOverlayLoading_ || !this->sevenOverlayLoaded_)
+    {
+        return;
+    }
+
+    if (this->sevenOverlayBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any 7Overlay badges you can show "
+                           "yet. Pro badges are earned on 7overlay.com."),
+            this->contentWidget_));
+        return;
+    }
+
+    this->addBadgeHQSlot(QStringLiteral("7Overlay badge"),
+                         QStringLiteral("No 7Overlay badge"),
+                         this->sevenOverlayBadges_, this->sevenOverlaySelected_,
+                         [this](const QString &id) {
+                             this->selectSevenOverlay(id);
+                         });
+}
+
+void TwitchBadgePickerDialog::loadSevenOverlayBadges(bool force)
+{
+    if (this->sevenOverlayLoading_ || (this->sevenOverlayLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account->isAnon())
+    {
+        this->setStatus(QStringLiteral("Log in with Twitch to pick a 7Overlay "
+                                       "badge."),
+                        true);
+        this->rebuildContent();
+        return;
+    }
+
+    this->sevenOverlayLoading_ = true;
+    this->setStatus("Loading 7Overlay badges...");
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto fail = [self](const NetworkResult &result) {
+        if (!self)
+        {
+            return;
+        }
+        self->sevenOverlayLoading_ = false;
+        self->setStatus(
+            result.status() == 404
+                ? QStringLiteral("You don't have a 7Overlay account yet.")
+                : QStringLiteral("Could not load 7Overlay badges: %1")
+                      .arg(result.formatError()),
+            true);
+        self->rebuildContent();
+    };
+
+    // The badges the user owns, then the catalog for their names and art
+    NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) + u"/users/" +
+                   account->getUserId() + u"/badges")
+        .header("Accept", "application/json")
+        .timeout(15000)
+        .onSuccess([self, fail](const NetworkResult &userResult) {
+            if (!self)
+            {
+                return;
+            }
+            const auto user = userResult.parseJson();
+            NetworkRequest(QString::fromLatin1(SEVEN_OVERLAY_API) + u"/badges")
+                .header("Accept", "application/json")
+                .timeout(15000)
+                .onSuccess([self, user](const NetworkResult &result) {
+                    if (!self)
+                    {
+                        return;
+                    }
+                    QHash<QString, QJsonObject> catalog;
+                    for (const auto &value :
+                         result.parseJson().value("badges").toArray())
+                    {
+                        const auto badge = value.toObject();
+                        catalog.insert(badge.value("id").toString(), badge);
+                    }
+
+                    self->sevenOverlayBadges_.clear();
+                    self->sevenOverlaySelected_.clear();
+                    for (const auto &value : user.value("badges").toArray())
+                    {
+                        const auto owned = value.toObject();
+                        const auto id = owned.value("id").toString();
+                        const auto badge = catalog.value(id);
+                        // Pro-only badges stay listed while Pro is paused,
+                        // but can't be shown
+                        if (id.isEmpty() || badge.isEmpty() ||
+                            !owned.value("usable").toBool())
+                        {
+                            continue;
+                        }
+                        if (owned.value("active").toBool())
+                        {
+                            self->sevenOverlaySelected_ = id;
+                        }
+                        self->sevenOverlayBadges_.push_back({
+                            .id = id,
+                            .setID = id,
+                            .title = badge.value("name").toString(id),
+                            .description =
+                                badge.value("description").toString(),
+                            .image1x = sevenOverlayImage(id, badge, 32),
+                            .image2x = sevenOverlayImage(id, badge, 64),
+                            .image4x = sevenOverlayImage(id, badge, 128),
+                        });
+                    }
+                    self->sevenOverlayLoading_ = false;
+                    self->sevenOverlayLoaded_ = true;
+                    self->setStatus({});
+                    self->rebuildContent();
+                })
+                .onError(fail)
+                .execute();
+        })
+        .onError(fail)
+        .execute();
+}
+
+void TwitchBadgePickerDialog::selectSevenOverlay(const QString &badgeId)
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account->isAnon())
+    {
+        return;
+    }
+
+    this->sevenOverlaySelected_ = badgeId;
+    this->actionInFlight_ = true;
+    this->rebuildContent();
+
+    // 7Overlay asks Twitch who the token belongs to, so it can only change
+    // the user's own badge
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto userId = account->getUserId();
+    NetworkRequest(
+        QString::fromLatin1(SEVEN_OVERLAY_API) + u"/badges/me/active",
+        NetworkRequestType::Put)
+        .header("Authorization", "Bearer " + account->getOAuthToken().toUtf8())
+        .header("Client-Id", account->getOAuthClient().toUtf8())
+        .header("Accept", "application/json")
+        .json(QJsonObject{{"badge_id", badgeId.isEmpty()
+                                           ? QJsonValue(QJsonValue::Null)
+                                           : QJsonValue(badgeId)}})
+        .timeout(15000)
+        .onSuccess([self, badgeId, userId](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->channel_->addSystemMessage(
+                badgeId.isEmpty()
+                    ? QStringLiteral("7Overlay badge hidden.")
+                    : QStringLiteral("7Overlay badge set to: %1").arg(badgeId));
+            self->rebuildContent();
+            // The chat shows the pick right away, before the next list
+            if (auto *sevenOverlay = getApp()->getSevenOverlayBadges())
+            {
+                sevenOverlay->setActiveBadge(
+                    userId,
+                    result.parseJson().value("active_badge").toObject());
+            }
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            QString reason;
+            switch (result.status().value_or(0))
+            {
+                case 401:
+                    reason = QStringLiteral("Twitch login not accepted");
+                    break;
+                case 403:
+                    reason = QStringLiteral(
+                        "badge not owned, disabled or needs active Pro");
+                    break;
+                case 429:
+                    reason = QStringLiteral(
+                        "too many changes, try again in a minute");
+                    break;
+                default:
+                    reason = result.parseJson().value("error").toString();
+                    if (reason.isEmpty())
+                    {
+                        reason = result.formatError();
+                    }
+            }
+            self->setStatus(
+                QStringLiteral("Could not change the 7Overlay badge: %1")
+                    .arg(reason),
+                true);
+            self->sevenOverlayLoaded_ = false;
+            self->loadSevenOverlayBadges(true);
+        })
+        .execute();
 }
 
 void TwitchBadgePickerDialog::selectSolrino(const QString &badgeId)

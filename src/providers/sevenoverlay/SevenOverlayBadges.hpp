@@ -7,12 +7,12 @@
 #include "common/Aliases.hpp"
 #include "util/QStringHash.hpp"  // IWYU pragma: keep
 
+#include <boost/unordered/unordered_flat_map.hpp>
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QByteArray>
-#include <QHash>
+#include <QJsonObject>
 #include <QObject>
-#include <QSet>
 #include <QString>
 #include <QTimer>
 
@@ -29,26 +29,29 @@ class SevenOverlayBadges final : public QObject
 public:
     void initialize();
 
-    // Returns cached badges and starts a request if the cache is stale.
-    std::vector<std::shared_ptr<const Emote>> getBadges(const UserId &userID);
+    std::vector<std::shared_ptr<const Emote>> getBadges(
+        const UserId &userID) const;
+
+    /// Shows `badge` (an `active_badge` object from 7Overlay, or null) as
+    /// the one `userID` wears until the next list arrives.
+    void setActiveBadge(const QString &userID, const QJsonObject &badge);
 
     pajlada::Signals::NoArgSignal badgesUpdated;
 
 private:
-    bool applyPayload(const QString &userID, const QByteArray &payload);
-    void requestUserBadge(const QString &userID);
+    bool applyPayload(const QByteArray &payload);
+    void requestBadges();
 
     mutable std::shared_mutex mutex_;
-
-    // Twitch user ID -> badges belonging to that user.
-    QHash<QString, std::vector<std::shared_ptr<const Emote>>> users_;
-
-    // Twitch user ID -> time of the last successful lookup.
-    QHash<QString, qint64> fetchedAt_;
-
-    // Prevent duplicate requests for the same user.
-    QSet<QString> requestsInFlight_;
-
+    /// Badge id -> badge
+    boost::unordered_flat_map<QString, std::shared_ptr<const Emote>> badges_;
+    /// Twitch user ID -> the badge that user wears
+    boost::unordered_flat_map<QString, std::shared_ptr<const Emote>> users_;
+    /// Sent back as If-None-Match, so an unchanged list costs a 304
+    QByteArray etag_;
+    bool requestInFlight_ = false;
+    /// Wait before asking again after a 503, doubled each time
+    int retryDelay_ = 15 * 1000;
     QTimer refreshTimer_;
     pajlada::Signals::SignalHolder signalHolder_;
 };
