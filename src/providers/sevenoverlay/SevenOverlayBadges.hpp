@@ -16,6 +16,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <functional>
 #include <memory>
 #include <shared_mutex>
 #include <vector>
@@ -32,6 +33,10 @@ public:
     std::vector<std::shared_ptr<const Emote>> getBadges(
         const UserId &userID) const;
 
+    /// Fetches the list now. `onDone` gets whether that worked, in the GUI
+    /// thread.
+    void reload(std::function<void(bool)> onDone);
+
     /// Shows `badge` (an `active_badge` object from 7Overlay, or null) as
     /// the one `userID` wears until the next list arrives.
     void setActiveBadge(const QString &userID, const QJsonObject &badge);
@@ -41,6 +46,7 @@ public:
 private:
     bool applyPayload(const QByteArray &payload);
     void requestBadges();
+    void finishCallbacks(bool success);
 
     mutable std::shared_mutex mutex_;
     /// Badge id -> badge
@@ -50,6 +56,8 @@ private:
     /// Sent back as If-None-Match, so an unchanged list costs a 304
     QByteArray etag_;
     bool requestInFlight_ = false;
+    /// Waiting for the request in flight
+    std::vector<std::function<void(bool)>> pendingCallbacks_;
     /// Wait before asking again after a 503, doubled each time
     int retryDelay_ = 15 * 1000;
     QTimer refreshTimer_;

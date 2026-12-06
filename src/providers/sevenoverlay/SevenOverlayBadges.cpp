@@ -270,10 +270,34 @@ bool SevenOverlayBadges::applyPayload(const QByteArray &payload)
     return true;
 }
 
+void SevenOverlayBadges::reload(std::function<void(bool)> onDone)
+{
+    if (onDone)
+    {
+        this->pendingCallbacks_.push_back(std::move(onDone));
+    }
+    this->requestBadges();
+}
+
+void SevenOverlayBadges::finishCallbacks(bool success)
+{
+    auto callbacks = std::move(this->pendingCallbacks_);
+    this->pendingCallbacks_.clear();
+    for (const auto &callback : callbacks)
+    {
+        callback(success);
+    }
+}
+
 void SevenOverlayBadges::requestBadges()
 {
-    if (this->requestInFlight_ || !getSettings()->showBadgesSevenOverlay)
+    if (this->requestInFlight_)
     {
+        return;
+    }
+    if (!getSettings()->showBadgesSevenOverlay)
+    {
+        this->finishCallbacks(false);
         return;
     }
     this->requestInFlight_ = true;
@@ -292,23 +316,28 @@ void SevenOverlayBadges::requestBadges()
             // Nothing changed since the last list
             if (result.status() == 304)
             {
+                this->finishCallbacks(true);
                 return;
             }
             if (!this->applyPayload(result.getData()))
             {
                 qCWarning(chatterinoApp)
                     << "[7Overlay] Ignoring an invalid badge list.";
+                this->finishCallbacks(false);
                 return;
             }
             this->etag_ = result.etag();
             this->retryDelay_ = FIRST_RETRY;
             this->badgesUpdated.invoke();
+            this->finishCallbacks(true);
         })
         .onError([this](const NetworkResult &result) {
             if (result.status() == 304)
             {
+                this->finishCallbacks(true);
                 return;
             }
+            this->finishCallbacks(false);
             qCWarning(chatterinoApp) << "[7Overlay] Badge list request failed:"
                                      << result.formatError();
             // 7Overlay asks to retry a temporary outage with backoff; any
