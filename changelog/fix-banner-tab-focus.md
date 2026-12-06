@@ -1,0 +1,1 @@
+- Fixed Tab completion losing chat focus. Completing an emote with Tab no longer moves focus to the mod buttons of a running prediction or poll.
