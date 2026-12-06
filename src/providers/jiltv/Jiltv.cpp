@@ -219,7 +219,7 @@ QString Jiltv::apiUrl() const
 
 // --- cosmetics ---
 
-void Jiltv::loadCatalog(std::function<void(bool)> done)
+void Jiltv::loadCatalog(const std::function<void(bool)> &done)
 {
     if (!getSettings()->enableJiltv)
     {
@@ -251,7 +251,7 @@ void Jiltv::loadCatalog(std::function<void(bool)> done)
         .execute();
 }
 
-void Jiltv::reloadCosmetics(std::function<void(bool)> done)
+void Jiltv::reloadCosmetics(const std::function<void(bool)> &done)
 {
     {
         // Kept until the new answer is there, so nothing disappears
@@ -262,7 +262,7 @@ void Jiltv::reloadCosmetics(std::function<void(bool)> done)
             worn.fetched = stale;
         }
     }
-    this->loadCatalog(std::move(done));
+    this->loadCatalog(done);
 }
 
 void Jiltv::updatePhases()

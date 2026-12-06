@@ -123,10 +123,10 @@ public:
                             const QString &channel = {});
     /// Loads the cosmetics catalog. `done` gets whether that worked, in the
     /// GUI thread.
-    void loadCatalog(std::function<void(bool)> done = {});
+    void loadCatalog(const std::function<void(bool)> &done = {});
     /// Loads the catalog again and asks again what every cached chatter
     /// wears, once they are seen next (F5).
-    void reloadCosmetics(std::function<void(bool)> done);
+    void reloadCosmetics(const std::function<void(bool)> &done);
 
     /// Tells JilTV which JilTV channels the signed-in user is in, so other
     /// clients show their personal emotes and cosmetics there from their
