@@ -27,6 +27,7 @@
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QTimer>
+#include <QTimeZone>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -218,24 +219,50 @@ QString Jiltv::apiUrl() const
 
 // --- cosmetics ---
 
-void Jiltv::loadCatalog()
+void Jiltv::loadCatalog(std::function<void(bool)> done)
 {
     if (!getSettings()->enableJiltv)
     {
+        if (done)
+        {
+            done(false);
+        }
         return;
     }
     NetworkRequest(
         QUrl(this->apiUrl() + QStringLiteral("/v1/cosmetics/catalog")))
         .timeout(30000)
-        .onSuccess([this](const NetworkResult &result) {
+        .onSuccess([this, done](const NetworkResult &result) {
             this->applyCatalog(result.parseJson());
             this->followCosmetics();
+            if (done)
+            {
+                done(true);
+            }
         })
-        .onError([](const NetworkResult &result) {
+        .onError([done](const NetworkResult &result) {
             qCWarning(chatterinoSeventv)
                 << "JilTV catalog failed:" << result.formatError();
+            if (done)
+            {
+                done(false);
+            }
         })
         .execute();
+}
+
+void Jiltv::reloadCosmetics(std::function<void(bool)> done)
+{
+    {
+        // Kept until the new answer is there, so nothing disappears
+        const std::scoped_lock lock(this->mutex_);
+        const auto stale = QDateTime::fromSecsSinceEpoch(0, QTimeZone::UTC);
+        for (auto &[key, worn] : this->worn_)
+        {
+            worn.fetched = stale;
+        }
+    }
+    this->loadCatalog(std::move(done));
 }
 
 void Jiltv::updatePhases()
@@ -625,10 +652,10 @@ void Jiltv::storeCombined(const QStringList &keys, const QJsonObject &root,
             const auto login = keyLogin(key);
             // Chatters with nothing are left out of the answer.
             const auto u = users.value(login).toObject();
-            changed |= this->storeWorn(
-                key, u.value("p").toString(), u.value("b").toString(),
-                u.value("d").toString(), u.value("bn").toString(),
-                badgeChanged);
+            changed |= this->storeWorn(key, u.value("p").toString(),
+                                       u.value("b").toString(),
+                                       u.value("d").toString(),
+                                       u.value("bn").toString(), badgeChanged);
             const bool sameLook = !u.value("o").toBool();
             this->worn_[key].uniform = sameLook;
             if (sameLook)
@@ -1041,7 +1068,7 @@ void Jiltv::loadChannelEmotes(const QString &roomId,
         }
         if (done)
         {
-            done(0);
+            done(NO_JILTV_EMOTES);
         }
         return;
     }
@@ -1092,7 +1119,8 @@ void Jiltv::loadChannelEmotes(const QString &roomId,
             }
             if (done)
             {
-                done(0);
+                done(result.status() == 404 ? NO_JILTV_EMOTES
+                                            : JILTV_EMOTES_FAILED);
             }
         })
         .execute();

@@ -1,0 +1,2 @@
+- Changed F5 also reloads Wydios and JilTV badges. Both are asked again for every chatter, and the JilTV catalog is loaded again.
+- Changed F5 reports the JilTV channel emotes like 7TV. It says whether they were reloaded, whether the channel has none, or whether that failed.
