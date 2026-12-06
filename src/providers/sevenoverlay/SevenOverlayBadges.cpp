@@ -28,7 +28,7 @@ using namespace chatterino::literals;
 namespace {
 
 constexpr auto API_ROOT = "https://7overlay.com/api/public";
-constexpr qsizetype MAX_PAYLOAD_SIZE = 16 * 1024 * 1024;
+constexpr qsizetype MAX_PAYLOAD_SIZE = qsizetype{16} * 1024 * 1024;
 // The list is cheap to ask for again: unchanged, it is only a 304
 constexpr int REFRESH_INTERVAL = 5 * 60 * 1000;
 constexpr int FIRST_RETRY = 15 * 1000;
@@ -37,7 +37,7 @@ bool validUserId(const QString &id)
 {
     return !id.isEmpty() && id.size() <= 20 &&
            std::ranges::all_of(id, [](QChar c) {
-               return c >= QLatin1Char('0') && c <= QLatin1Char('9');
+               return c >= u'0' && c <= u'9';
            });
 }
 
@@ -45,8 +45,7 @@ bool validBadgeId(const QString &id)
 {
     return !id.isEmpty() && id.size() <= 64 &&
            std::ranges::all_of(id, [](QChar c) {
-               return c.isLetterOrNumber() || c == QLatin1Char('-') ||
-                      c == QLatin1Char('_');
+               return c.isLetterOrNumber() || c == u'-' || c == u'_';
            });
 }
 
@@ -130,7 +129,7 @@ void SevenOverlayBadges::initialize()
     // The callback runs immediately, so an already-on setting fetches once
     // startup has settled.
     getSettings()->showBadgesSevenOverlay.connect(
-        [this](bool enabled, auto) {
+        [this](bool enabled, const auto &) {
             if (enabled)
             {
                 QTimer::singleShot(3500, this, [this] {
@@ -204,7 +203,8 @@ bool SevenOverlayBadges::applyPayload(const QByteArray &payload)
     }
 
     boost::unordered_flat_map<QString, std::shared_ptr<const Emote>> badges;
-    for (const auto &value : root.value("badges").toArray())
+    const auto badgeList = root.value("badges").toArray();
+    for (const auto &value : badgeList)
     {
         const auto object = value.toObject();
         if (!object.value("enabled").toBool(true))

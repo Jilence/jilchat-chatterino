@@ -5075,8 +5075,9 @@ void TwitchBadgePickerDialog::loadSevenOverlayBadges(bool force)
                         return;
                     }
                     QHash<QString, QJsonObject> catalog;
-                    for (const auto &value :
-                         result.parseJson().value("badges").toArray())
+                    const auto catalogList =
+                        result.parseJson().value("badges").toArray();
+                    for (const auto &value : catalogList)
                     {
                         const auto badge = value.toObject();
                         catalog.insert(badge.value("id").toString(), badge);
@@ -5084,7 +5085,8 @@ void TwitchBadgePickerDialog::loadSevenOverlayBadges(bool force)
 
                     self->sevenOverlayBadges_.clear();
                     self->sevenOverlaySelected_.clear();
-                    for (const auto &value : user.value("badges").toArray())
+                    const auto ownedList = user.value("badges").toArray();
+                    for (const auto &value : ownedList)
                     {
                         const auto owned = value.toObject();
                         const auto id = owned.value("id").toString();
