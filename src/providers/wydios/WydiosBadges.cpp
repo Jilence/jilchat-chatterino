@@ -106,6 +106,13 @@ void WydiosBadges::initialize()
     this->refreshTimer_.start();
 }
 
+void WydiosBadges::reload()
+{
+    // The badges stay shown until each new answer is there
+    std::unique_lock lock(this->mutex_);
+    this->fetchedAt_.clear();
+}
+
 std::vector<std::shared_ptr<const Emote>> WydiosBadges::getBadges(
     const UserId &userID)
 {

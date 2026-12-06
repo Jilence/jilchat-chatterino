@@ -32,6 +32,9 @@ public:
     // Returns cached badges and starts a request if the cache is stale.
     std::vector<std::shared_ptr<const Emote>> getBadges(const UserId &userID);
 
+    /// Asks again for every user once they are seen next (F5).
+    void reload();
+
     pajlada::Signals::NoArgSignal badgesUpdated;
 
 private:

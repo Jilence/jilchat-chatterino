@@ -102,6 +102,12 @@ public:
     /// JilTV). `done` gets the number of emotes, from the GUI thread.
     /// A closed chat: drops its event stream and emotes (GUI thread).
     void unfollow(const QString &roomId);
+    /// What `loadChannelEmotes` passes to `done` instead of a count
+    static constexpr int NO_JILTV_EMOTES = -2;
+    static constexpr int JILTV_EMOTES_FAILED = -1;
+    /// Loads the emotes of the channel `roomId`. `done` gets how many there
+    /// are, NO_JILTV_EMOTES if the channel doesn't use JilTV (or it is off),
+    /// or JILTV_EMOTES_FAILED.
     void loadChannelEmotes(const QString &roomId,
                            std::function<void(int)> done = {});
     void loadGlobalEmotes();
@@ -115,7 +121,12 @@ public:
     void loadPersonalEmotes(const QString &login,
                             std::function<void()> done = {},
                             const QString &channel = {});
-    void loadCatalog();
+    /// Loads the cosmetics catalog. `done` gets whether that worked, in the
+    /// GUI thread.
+    void loadCatalog(const std::function<void(bool)> &done = {});
+    /// Loads the catalog again and asks again what every cached chatter
+    /// wears, once they are seen next (F5).
+    void reloadCosmetics(const std::function<void(bool)> &done);
 
     /// Tells JilTV which JilTV channels the signed-in user is in, so other
     /// clients show their personal emotes and cosmetics there from their

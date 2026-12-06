@@ -19,11 +19,13 @@
 #include "providers/folhinha/FolhinhaBadges.hpp"
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
+#include "providers/jiltv/Jiltv.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Settings.hpp"
 #include "util/PostToThread.hpp"
 
@@ -124,6 +126,20 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     if (settings->showBadgesSolrino)
     {
         app->getSolrinoBadges()->load(reloadMessage(channel, "Solrino badges"));
+    }
+    if (settings->showBadgesWydios)
+    {
+        if (auto *wydios = app->getWydiosBadges())
+        {
+            // Asked per user as they chat, so there is nothing to wait for
+            wydios->reload();
+            reloadMessage(channel, "Wydios badges")(true);
+        }
+    }
+    if (settings->enableJiltv && settings->showBadgesJiltv)
+    {
+        Jiltv::instance().reloadCosmetics(
+            reloadMessage(channel, "JilTV badges"));
     }
     if (settings->showBadgesSevenOverlay)
     {

@@ -2832,7 +2832,32 @@ void SplitHeader::reloadChannelEmotes()
         twitchChannel->refreshFFZChannelEmotes(true);
         twitchChannel->refreshBTTVChannelEmotes(true);
         twitchChannel->refreshSevenTVChannelEmotes(true);
-        Jiltv::instance().loadChannelEmotes(twitchChannel->roomId());
+        Jiltv::instance().loadChannelEmotes(
+            twitchChannel->roomId(),
+            [weak = std::weak_ptr<Channel>(channel)](int count) {
+                auto shared = weak.lock();
+                // Nothing to say while JilTV emotes are turned off
+                if (!shared || !getSettings()->enableJiltv ||
+                    !getSettings()->enableJiltvEmotes)
+                {
+                    return;
+                }
+                if (count == Jiltv::JILTV_EMOTES_FAILED)
+                {
+                    shared->addSystemMessage(QStringLiteral(
+                        "Failed to reload JilTV channel emotes."));
+                }
+                else if (count <= 0)
+                {
+                    shared->addSystemMessage(QStringLiteral(
+                        "This channel has no JilTV channel emotes."));
+                }
+                else
+                {
+                    shared->addSystemMessage(
+                        QStringLiteral("JilTV channel emotes reloaded."));
+                }
+            });
         twitchChannel->refreshBadgesProviders();
     }
     else if (auto *kc = dynamic_cast<KickChannel *>(channel.get()))
