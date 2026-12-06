@@ -286,6 +286,7 @@ PollBanner::PollBanner(Split *split, QWidget *parent)
 
     // Mods and the streamer get a button under a running poll to end it
     this->endButton_ = new QPushButton("End poll", this);
+    this->endButton_->setFocusPolicy(Qt::NoFocus);
     this->endButton_->setCursor(Qt::PointingHandCursor);
     this->endButton_->setToolTip("End the poll now and show the results");
     this->endButton_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);

@@ -977,6 +977,7 @@ void PredictionBanner::updateModButtons()
         const auto label = QStringLiteral("Pay out ") + title;
         auto *button = new QPushButton(label, this->modButtons_);
         button->setCursor(Qt::PointingHandCursor);
+        button->setFocusPolicy(Qt::NoFocus);
         button->setToolTip(
             QStringLiteral("Make \"%1\" the winner and pay out the points")
                 .arg(outcome.title));
@@ -1005,6 +1006,7 @@ void PredictionBanner::updateModButtons()
 
     auto *refund = new QPushButton(QStringLiteral("Refund"), this->modButtons_);
     refund->setCursor(Qt::PointingHandCursor);
+    refund->setFocusPolicy(Qt::NoFocus);
     refund->setToolTip(QStringLiteral(
         "Cancel the prediction and give everyone their points back"));
     refund->setStyleSheet(
