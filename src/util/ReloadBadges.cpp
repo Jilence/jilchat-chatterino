@@ -22,6 +22,7 @@
 #include "providers/jiltv/Jiltv.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
+#include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/solrino/SolrinoBadges.hpp"
 #include "providers/streamnook/StreamNookBadges.hpp"
 #include "providers/wydios/WydiosBadges.hpp"
@@ -139,6 +140,13 @@ void reloadBadgeProviders(const ChannelPtr &channel)
     {
         Jiltv::instance().reloadCosmetics(
             reloadMessage(channel, "JilTV badges"));
+    }
+    if (settings->showBadgesSevenOverlay)
+    {
+        if (auto *sevenOverlay = app->getSevenOverlayBadges())
+        {
+            sevenOverlay->reload(reloadMessage(channel, "7Overlay badges"));
+        }
     }
     if (settings->showBadgesBChat)
     {

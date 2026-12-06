@@ -66,6 +66,7 @@
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/potat/PotatCommands.hpp"
 #include "providers/repetitions/RepeatedMessageDetector.hpp"
+#include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvEventAPI.hpp"
 #include "providers/seventv/SeventvPaints.hpp"
@@ -241,6 +242,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , solrinoBadges(new SolrinoBadges)
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
+    , sevenOverlayBadges(new SevenOverlayBadges)
     , chatleeBadges(new ChatleeBadges)
     , streamNookBadges(new StreamNookBadges)
     , chatsenBadges(new ChatsenBadges)
@@ -323,6 +325,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->limerinoBadges->initialize();
     this->badgeHQBadges->initialize();
     this->wydiosBadges->initialize();
+    this->sevenOverlayBadges->initialize();
     this->moltorinoSupporterBadges->initialize();
 
     this->bttvEmotes->loadEmotes();
@@ -630,6 +633,12 @@ WydiosBadges *Application::getWydiosBadges()
 {
     assert(this->wydiosBadges);
     return this->wydiosBadges.get();
+}
+
+SevenOverlayBadges *Application::getSevenOverlayBadges()
+{
+    assert(this->sevenOverlayBadges);
+    return this->sevenOverlayBadges.get();
 }
 
 SolrinoBadges *Application::getSolrinoBadges()
@@ -1000,6 +1009,7 @@ void Application::stop()
     this->solrinoBadges.reset();
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
+    this->sevenOverlayBadges.reset();
     this->streamNookBadges.reset();
     this->chatsenBadges.reset();
     this->enhancerBadges.reset();

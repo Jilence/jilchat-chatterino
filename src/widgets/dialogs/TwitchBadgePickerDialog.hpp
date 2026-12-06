@@ -77,6 +77,7 @@ private:
         Bluzyrino,
         DankChat,
         BadgeHQ,
+        SevenOverlay,
         SevenTvBadges,
         SevenTvPaints,
         JiltvPaints,
@@ -132,6 +133,10 @@ private:
     void selectBadgeHQStaff(const QString &badgeId);
     /// Whether the supporter badge `badgeId` moves (Mega Supporters)
     void setBadgeHQAnimated(const QString &badgeId, bool on);
+    void loadSevenOverlayBadges(bool force = false);
+    void rebuildSevenOverlayBadges();
+    /// Makes the 7Overlay badge `badgeId` the one shown; none if empty.
+    void selectSevenOverlay(const QString &badgeId);
     void loadJilChatBadges(bool force = false);
     void rebuildJilChatBadges();
     /// Makes the badge with `slug` the one shown in chat; none if empty.
@@ -234,6 +239,7 @@ private:
     QPushButton *bluzyrinoTabButton_{};
     QPushButton *dankChatTabButton_{};
     QPushButton *badgeHQTabButton_{};
+    QPushButton *sevenOverlayTabButton_{};
     QPushButton *sevenTvBadgeTabButton_{};
     QPushButton *sevenTvPaintTabButton_{};
     QPushButton *jiltvPaintTabButton_{};
@@ -298,6 +304,11 @@ private:
     QMap<QString, bool> badgeHQAnimated_;
     bool badgeHQLoading_ = false;
     bool badgeHQLoaded_ = false;
+    /// The 7Overlay badges the user can show, and the one shown
+    QVector<GqlBadge> sevenOverlayBadges_;
+    QString sevenOverlaySelected_;
+    bool sevenOverlayLoading_ = false;
+    bool sevenOverlayLoaded_ = false;
 
     /// A JilChat badge and whether the user owns it. `badge.id` is its slug.
     struct JilChatBadgeOption {

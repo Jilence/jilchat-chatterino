@@ -518,6 +518,8 @@ set(SOURCE_FILES
         providers/streamnook/StreamNookBadges.cpp
         providers/wrapped/WrappedStats.cpp
         providers/wrapped/WrappedStats.hpp
+        providers/sevenoverlay/SevenOverlayBadges.cpp
+        providers/sevenoverlay/SevenOverlayBadges.hpp
         providers/wydios/WydiosBadges.cpp
         providers/wydios/WydiosBadges.hpp
         providers/streamnook/StreamNookBadges.hpp
