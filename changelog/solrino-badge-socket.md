@@ -1,0 +1,1 @@
+- Changed Solrino badges to update live. A badge picked in Solrino or the badge picker now shows within seconds, through Solrino's badge socket.
