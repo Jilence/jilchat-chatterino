@@ -5022,6 +5022,12 @@ void TwitchChannel::handlePredictionUpdate(const QJsonObject &payload)
         prediction.lockedAt = QDateTime::fromString(lockedAtStr, Qt::ISODate);
     }
 
+    auto endedAtStr = event.value("ended_at").toString();
+    if (!endedAtStr.isEmpty())
+    {
+        prediction.endedAt = QDateTime::fromString(endedAtStr, Qt::ISODate);
+    }
+
     const auto createdBy = objectFromAnyKey(event, "created_by", "createdBy");
     prediction.createdByName = userDisplayNameFromObject(createdBy);
 
@@ -5133,8 +5139,13 @@ void TwitchChannel::handlePredictionUpdate(const QJsonObject &payload)
 
     if (systemMessageKind == "canceled")
     {
-        this->setActivePrediction(std::nullopt);
-        return;
+        // A cancel without the event leaves nothing to show
+        if (prediction.id.isEmpty())
+        {
+            this->setActivePrediction(std::nullopt);
+            return;
+        }
+        prediction.status = "CANCELED";
     }
 
     {

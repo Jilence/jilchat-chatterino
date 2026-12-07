@@ -118,13 +118,13 @@ enum class MessageElementFlag : int64_t {
     BadgeSevenOverlay = (1LL << 60),
 
     Badges = BadgeGlobalAuthority | BadgePredictions | BadgeChannelAuthority |
-             BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
-             BadgeFfz | BadgeSharedChannel | BadgeBttv | BadgeHomiesSupporter |
-             BadgeHomies | BadgeHomiesCustom | BadgeMoltorino | BadgeFolhinha |
-             BadgeFfzAp | BadgeDankChat | BadgeJilChat | BadgeChatsen |
-             BadgeBluzyrino | BadgeBadgeHQ | BadgeLimerino | BadgeJiltv |
-             BadgeStreamNook | BadgeSolrino | BadgeWydios | BadgeChatlee |
-             BadgeEnhancer | BadgeBChat | BadgeSevenOverlay,
+        BadgeSubscription | BadgeVanity | BadgeChatterino | BadgeSevenTV |
+        BadgeFfz | BadgeSharedChannel | BadgeBttv | BadgeHomiesSupporter |
+        BadgeHomies | BadgeHomiesCustom | BadgeMoltorino | BadgeFolhinha |
+        BadgeFfzAp | BadgeDankChat | BadgeJilChat | BadgeChatsen |
+        BadgeBluzyrino | BadgeBadgeHQ | BadgeLimerino | BadgeJiltv |
+        BadgeStreamNook | BadgeSolrino | BadgeWydios | BadgeChatlee |
+        BadgeEnhancer | BadgeBChat | BadgeSevenOverlay,
 
     ChannelName = (1LL << 20),
 
@@ -184,7 +184,7 @@ enum class MessageElementFlag : int64_t {
     PlatformBadgeIfUnselected = (1LL << 52),
 
     Default = Timestamp | Badges | Username | BitsStatic | EmoteImage |
-              BitsAmount | Text | AlwaysShow,
+        BitsAmount | Text | AlwaysShow,
 };
 using MessageElementFlags = FlagsEnum<MessageElementFlag>;
 
@@ -318,8 +318,7 @@ private:
 class TextElement : public MessageElement
 {
 protected:
-    struct CloneTag {
-    };
+    struct CloneTag {};
 
 public:
     static constexpr std::string_view TYPE = "text";
@@ -783,8 +782,7 @@ protected:
 class TimestampElement : public MessageElement
 {
 protected:
-    struct CloneConstructorTag {
-    };
+    struct CloneConstructorTag {};
 
 public:
     static constexpr std::string_view TYPE = "timestamp";
