@@ -1693,11 +1693,10 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         }
 
         // What a browser does with `background-clip: text`: the letters
-        // (and their stroke) become a mask, and every background layer is
-        // clipped to it on its own before it is blended onto those below.
-        // Where a letter covers a pixel partly, the layers add up there, so
-        // edges come out stronger than with a single clip; names with many
-        // layers look bolder.
+        // become a mask, and every background layer is clipped to it on its
+        // own before it is blended onto those below. Where a letter covers a
+        // pixel partly, the layers add up there, so edges come out stronger
+        // than with a single clip; names with many layers look bolder.
         s.mask = blank(fillSize);
         QPainter mp(&s.mask);
         mp.setRenderHint(QPainter::Antialiasing);
@@ -1708,7 +1707,6 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
             // The outline, as the stroke follows it; hinted letters are a
             // little wider and would hide part of the stroke.
             mp.fillPath(name, Qt::white);
-            mp.fillPath(s.strokeOutline, Qt::white);
         }
         else
         {
@@ -1788,6 +1786,28 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
     {
         QPainter p(&letters);
         p.translate(-crop.topLeft());
+        // The stroke lies under the paint (paint-order: stroke fill), so
+        // only its outer half shows. Over the paint, a stroke of one pixel
+        // would cover most of a small name and hide the paint. Filled as an
+        // outline: Qt draws pens thinner than a pixel fainter than the
+        // browser does.
+        if (stroked)
+        {
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.scale(dpr, dpr);
+            auto color = toQColor(doc.stroke->color);
+            if (baked)
+            {
+                QImage swatch = blank({1, 1});
+                swatch.fill(color);
+                applyFilters(swatch, doc.hue, doc.saturate, doc.brightness,
+                             swatch.rect());
+                color = swatch.pixelColor(0, 0);
+            }
+            p.fillPath(s.strokeOutline, color);
+            p.restore();
+        }
         if (baked)
         {
             // The texture already contains all blends, filters and animation.
@@ -1841,25 +1861,6 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
                 }
             }
             p.drawImage(origin, painted);
-        }
-        // The text's own fill is transparent, so the whole stroke lies on
-        // top of the paint, not only its outer half (paint-order doesn't
-        // change that). Filled as an outline: Qt draws pens thinner than a
-        // pixel fainter than the browser does.
-        if (stroked)
-        {
-            p.setRenderHint(QPainter::Antialiasing);
-            p.scale(dpr, dpr);
-            auto color = toQColor(doc.stroke->color);
-            if (baked)
-            {
-                QImage swatch = blank({1, 1});
-                swatch.fill(color);
-                applyFilters(swatch, doc.hue, doc.saturate, doc.brightness,
-                             swatch.rect());
-                color = swatch.pixelColor(0, 0);
-            }
-            p.fillPath(s.strokeOutline, color);
         }
     }
     // Filters precede drop shadows.
