@@ -13,10 +13,15 @@
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
+#include <QRandomGenerator>
 #include <QUrl>
+#include <QUrlQuery>
 
 #include <algorithm>
 #include <chrono>
@@ -31,8 +36,68 @@ constexpr auto BADGES_URL =
     "https://solrino-badges.solrino-badge-server.workers.dev/v2/badges";
 constexpr auto IMAGE_HOST = "solrino.solrino-badge-server.workers.dev";
 constexpr qsizetype MAX_PAYLOAD_SIZE = 4 * 1024 * 1024;
-/// A badge picked in Solrino or the badge picker shows up after this long
+/// Solrino's socket names each change, so this only catches missed ones
 constexpr auto REFRESH_INTERVAL = 5min;
+constexpr auto SOCKET_URL =
+    "wss://solrino-badges.solrino-badge-server.workers.dev/v2/badges/socket";
+constexpr int SOCKET_RETRY_FIRST = 15 * 1000;
+constexpr int SOCKET_RETRY_MAX = 5 * 60 * 1000;
+constexpr std::size_t MAX_SOCKET_MESSAGE = 64 * 1024;
+
+/// Hands what the socket says to the badges on the GUI thread
+class SocketListener : public WebSocketListener
+{
+public:
+    SocketListener(QPointer<SolrinoBadges> badges, quint64 generation)
+        : badges_(std::move(badges))
+        , generation_(generation)
+    {
+    }
+
+    void onOpen() override
+    {
+        this->post([](SolrinoBadges &badges, quint64 generation) {
+            badges.socketOpened(generation);
+        });
+    }
+
+    void onTextMessage(QByteArray data) override
+    {
+        this->post([data = std::move(data)](SolrinoBadges &badges,
+                                            quint64 generation) {
+            badges.socketMessage(generation, data);
+        });
+    }
+
+    void onBinaryMessage(QByteArray /*data*/) override
+    {
+    }
+
+    void onClose(std::unique_ptr<WebSocketListener> /*self*/) override
+    {
+        this->post([](SolrinoBadges &badges, quint64 generation) {
+            badges.socketClosed(generation);
+        });
+    }
+
+private:
+    void post(auto action)
+    {
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [badges = this->badges_, generation = this->generation_,
+             action = std::move(action)] {
+                if (badges)
+                {
+                    action(*badges, generation);
+                }
+            },
+            Qt::QueuedConnection);
+    }
+
+    QPointer<SolrinoBadges> badges_;
+    quint64 generation_;
+};
 
 bool validImageUrl(const QString &value)
 {
@@ -96,6 +161,16 @@ SolrinoBadges::SolrinoBadges()
     });
     this->refreshTimer_.start();
 
+    this->reconnectTimer_.setSingleShot(true);
+    QObject::connect(&this->reconnectTimer_, &QTimer::timeout, this, [this] {
+        this->connectSocket();
+    });
+    // A change is fetched a moment later, so not every client asks at once
+    this->changeTimer_.setSingleShot(true);
+    QObject::connect(&this->changeTimer_, &QTimer::timeout, this, [this] {
+        this->fetch(true, {});
+    });
+
     // Nothing is requested from Solrino while its badges are turned off
     getSettings()->showBadgesSolrino.connect(
         [this](bool enabled, const auto &) {
@@ -103,10 +178,20 @@ SolrinoBadges::SolrinoBadges()
             {
                 QTimer::singleShot(3500, this, [this] {
                     this->load();
+                    this->connectSocket();
                 });
+            }
+            else
+            {
+                this->disconnectSocket();
             }
         },
         this->signalHolder_);
+}
+
+SolrinoBadges::~SolrinoBadges()
+{
+    this->socket_.close();
 }
 
 std::optional<EmotePtr> SolrinoBadges::getBadge(const QString &userID) const
@@ -187,12 +272,29 @@ bool SolrinoBadges::applyPayload(const QByteArray &payload)
 
     std::unique_lock lock(this->mutex_);
     this->users_ = std::move(users);
+    this->generation_ = root.value("generation").toString();
     return true;
 }
 
 void SolrinoBadges::load(const std::function<void(bool)> &onDone)
 {
-    NetworkRequest(QString::fromLatin1(BADGES_URL))
+    this->fetch(false, onDone);
+}
+
+void SolrinoBadges::fetch(bool bypassCache,
+                          const std::function<void(bool)> &onDone)
+{
+    QUrl url(QString::fromLatin1(BADGES_URL));
+    if (bypassCache)
+    {
+        // A change the socket named may not be in a cached copy yet
+        QUrlQuery query;
+        query.addQueryItem(
+            QStringLiteral("refresh"),
+            QString::number(QDateTime::currentMSecsSinceEpoch()));
+        url.setQuery(query);
+    }
+    NetworkRequest(url)
         .header("Accept", "application/json")
         .timeout(8000)
         .caller(this)
@@ -227,6 +329,93 @@ void SolrinoBadges::load(const std::function<void(bool)> &onDone)
             }
         })
         .execute();
+}
+
+void SolrinoBadges::connectSocket()
+{
+    if (!getSettings()->showBadgesSolrino || this->socket_.isValid())
+    {
+        return;
+    }
+    if (!this->sockets_)
+    {
+        this->sockets_ =
+            std::make_unique<WebSocketPool>(QStringLiteral("solrino"));
+    }
+    WebSocketOptions options;
+    options.url = QUrl(QString::fromLatin1(SOCKET_URL));
+    options.maxMessageBytes = MAX_SOCKET_MESSAGE;
+    this->socket_ = this->sockets_->createSocket(
+        std::move(options),
+        std::make_unique<SocketListener>(this, ++this->socketGeneration_));
+}
+
+void SolrinoBadges::disconnectSocket()
+{
+    this->reconnectTimer_.stop();
+    this->changeTimer_.stop();
+    // A listener of a closed socket is ignored from here on
+    ++this->socketGeneration_;
+    this->socket_.close();
+    this->socket_ = {};
+    this->socketWasOpen_ = false;
+}
+
+void SolrinoBadges::socketOpened(quint64 generation)
+{
+    if (generation != this->socketGeneration_)
+    {
+        return;
+    }
+    this->reconnectDelay_ = 0;
+    // Changes while it was down were not named, so catch up
+    if (this->socketWasOpen_)
+    {
+        this->fetch(true, {});
+    }
+    this->socketWasOpen_ = true;
+}
+
+void SolrinoBadges::socketMessage(quint64 generation, const QByteArray &data)
+{
+    if (generation != this->socketGeneration_)
+    {
+        return;
+    }
+    const auto root = QJsonDocument::fromJson(data).object();
+    if (root.value("type").toString() != QStringLiteral("badge_v2_changed"))
+    {
+        return;
+    }
+    const auto changed = root.value("generation").toString();
+    if (changed.isEmpty() || changed.size() > 256 ||
+        changed == this->generation_)
+    {
+        return;
+    }
+    if (!this->changeTimer_.isActive())
+    {
+        this->changeTimer_.start(
+            int(QRandomGenerator::global()->bounded(100, 1201)));
+    }
+}
+
+void SolrinoBadges::socketClosed(quint64 generation)
+{
+    if (generation != this->socketGeneration_)
+    {
+        return;
+    }
+    this->socket_ = {};
+    if (!getSettings()->showBadgesSolrino)
+    {
+        return;
+    }
+    this->reconnectDelay_ =
+        this->reconnectDelay_ == 0
+            ? SOCKET_RETRY_FIRST
+            : std::min(this->reconnectDelay_ * 2, SOCKET_RETRY_MAX);
+    this->reconnectTimer_.start(this->reconnectDelay_);
 }
 
 }  // namespace chatterino
