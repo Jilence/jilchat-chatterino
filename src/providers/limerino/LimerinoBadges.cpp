@@ -47,7 +47,7 @@ QString storedPath(const char *name)
                        QString::fromLatin1(name));
 }
 constexpr qsizetype MAX_PAYLOAD_SIZE = 8 * 1024 * 1024;
-constexpr qint64 REFRESH_INTERVAL = 30 * 60 * 1000;
+constexpr qint64 REFRESH_INTERVAL = 10 * 60 * 1000;
 constexpr qint64 RETRY_INTERVAL = 60 * 1000;
 constexpr int EVENT_BUFFER_LIMIT = 1024 * 1024;
 

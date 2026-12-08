@@ -1,0 +1,1 @@
+- Changed Limerino badge refresh to every 10 minutes. This follows the Limerino badge docs, and live updates still apply changes in between.
