@@ -366,8 +366,7 @@ void Jiltv::applyCatalog(const QJsonObject &root)
         {
             continue;
         }
-        frames[id] =
-            Image::fromUrl(Url{cdn + QStringLiteral("/decorations/") + image});
+        frames[id] = frameImage(cdn + QStringLiteral("/decorations/") + image);
     }
 
     {
@@ -783,6 +782,13 @@ QString Jiltv::bannerUrl(const QString &login)
     }
     return this->cdn_ + QStringLiteral("/banners/") + w->banner +
            QStringLiteral("/card.webp");
+}
+
+ImagePtr Jiltv::frameImage(const QString &url)
+{
+    constexpr int FRAME_DECODE_SIZE = 160;
+    return Image::fromUrl(Url{url}, 1.0,
+                          QSize(FRAME_DECODE_SIZE, FRAME_DECODE_SIZE));
 }
 
 ImagePtr Jiltv::frameById(const QString &id) const
