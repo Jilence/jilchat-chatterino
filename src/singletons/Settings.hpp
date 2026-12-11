@@ -509,7 +509,8 @@ public:
     BoolSetting jiltvPaintShadows = {"/jiltv/paintShadows", true};
     /// The frames around profile pictures in usercards
     BoolSetting showJiltvFrames = {"/jiltv/frames", true};
-    /// JilTV profile banners (Supporter perk) at the top of usercards
+    /// No longer shown in the settings: replaced by `usercardBannerSource`,
+    /// which takes it over once in `migrate`
     BoolSetting showJiltvBanners = {"/jiltv/banners", true};
     /// Emotes still waiting for review on JilTV.
     BoolSetting jiltvShowPendingEmotes = {"/jiltv/showPendingEmotes", false};
@@ -1071,7 +1072,10 @@ public:
                                              true};
     BoolSetting showUsercardNameHistoryButton = {
         "/usercard/showNameHistoryButton", true};
-    BoolSetting showUsercardBanners = {"/usercard/showBanners", false};
+    BoolSetting showUsercardBanners = {"/usercard/showBanners", true};
+    /// Which banner a usercard shows: "jiltv" (the JilTV banner, else the
+    /// Twitch one), "twitch" or "jiltvOnly"
+    QStringSetting usercardBannerSource = {"/usercard/bannerSource", "jiltv"};
     QStringSetting usercardBannerDisplayMode = {"/usercard/bannerDisplayMode",
                                                 "above"};
     BoolSetting showUsercardLoadMoreMessagesButton = {
