@@ -1354,15 +1354,8 @@ public:
     explicit UsercardBanner(QWidget *parent)
         : QWidget(parent)
     {
-        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    }
-
-    /// Behind the profile header it takes the JilTV banner's height, and
-    /// never makes the usercard taller
-    void setBehind()
-    {
-        this->behind_ = true;
-        this->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        // As high as the JilTV banner, above the usercard or behind it
+        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         this->setFixedHeight(100);
     }
 
@@ -1381,16 +1374,6 @@ public:
         }
     }
 
-    bool hasHeightForWidth() const override
-    {
-        return !this->behind_;
-    }
-
-    int heightForWidth(int width) const override
-    {
-        return qRound(width * 0.2);
-    }
-
     void setPixmap(QPixmap pixmap)
     {
         this->pixmap_ = std::move(pixmap);
@@ -1405,10 +1388,6 @@ public:
 protected:
     void resizeEvent(QResizeEvent * /*event*/) override
     {
-        if (!this->behind_)
-        {
-            return;
-        }
         // Like the JilTV banner: about 4:1 of the usercard's width
         const int h = std::clamp(qRound(this->width() / 4.0), 90, 150);
         if (this->height() != h)
@@ -1454,7 +1433,6 @@ protected:
 
 private:
     QPixmap pixmap_;
-    bool behind_ = false;
     std::function<void()> onVisibility_;
 };
 
@@ -1840,7 +1818,6 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         getSettings()->usercardBannerDisplayMode ==
             QStringLiteral("background"))
     {
-        this->ui_.ivrBanner->setBehind();
         headerLayout->addWidget(this->ui_.ivrBanner, 0, 0, Qt::AlignTop);
     }
 
