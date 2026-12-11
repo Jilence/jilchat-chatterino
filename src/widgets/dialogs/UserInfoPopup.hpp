@@ -149,6 +149,8 @@ private:
     void showUsercardLogNotice(const QString &channelName, const QString &text);
     void updateNotes();
     void refreshSevenTVUserButtonVisibility();
+    void loadJiltvUser(const QString &twitchUserID);
+    void clearJiltvUser();
     void refreshSeventvPaint();
     void updateSeventvPaintPixmap();
     void resetNameHistory();
@@ -247,6 +249,10 @@ private:
     QString helixAvatarUrl_;
     QString seventvAvatarUrl_;
     QString seventvUserID_;
+    /// The user's JilTV account, if they have one: its button and menu entry
+    /// take the place of 7TV's
+    QString jiltvUserID_;
+    int jiltvUserRequestGeneration_ = 0;
     int seventvUserRequestGeneration_ = 0;
     bool seventvUserLookupInFlight_ = false;
     bool seventvUserLookupFinished_ = false;
