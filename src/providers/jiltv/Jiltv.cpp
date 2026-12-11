@@ -786,9 +786,9 @@ QString Jiltv::bannerUrl(const QString &login)
 
 ImagePtr Jiltv::frameImage(const QString &url)
 {
-    constexpr int FRAME_DECODE_SIZE = 160;
+    constexpr int frameDecodeSize = 160;
     return Image::fromUrl(Url{url}, 1.0,
-                          QSize(FRAME_DECODE_SIZE, FRAME_DECODE_SIZE));
+                          QSize(frameDecodeSize, frameDecodeSize));
 }
 
 ImagePtr Jiltv::frameById(const QString &id) const
