@@ -1357,9 +1357,33 @@ public:
         this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     }
 
+    /// Behind the profile header it takes the JilTV banner's height, and
+    /// never makes the usercard taller
+    void setBehind()
+    {
+        this->behind_ = true;
+        this->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        this->setFixedHeight(100);
+    }
+
+    /// Called whenever the banner is shown or hidden
+    void setOnVisibility(std::function<void()> onVisibility)
+    {
+        this->onVisibility_ = std::move(onVisibility);
+    }
+
+    void setVisible(bool visible) override
+    {
+        QWidget::setVisible(visible);
+        if (this->onVisibility_)
+        {
+            this->onVisibility_();
+        }
+    }
+
     bool hasHeightForWidth() const override
     {
-        return true;
+        return !this->behind_;
     }
 
     int heightForWidth(int width) const override
@@ -1379,6 +1403,20 @@ public:
     }
 
 protected:
+    void resizeEvent(QResizeEvent * /*event*/) override
+    {
+        if (!this->behind_)
+        {
+            return;
+        }
+        // Like the JilTV banner: about 4:1 of the usercard's width
+        const int h = std::clamp(qRound(this->width() / 4.0), 90, 150);
+        if (this->height() != h)
+        {
+            this->setFixedHeight(h);
+        }
+    }
+
     void paintEvent(QPaintEvent * /*event*/) override
     {
         QPainter painter(this);
@@ -1416,6 +1454,8 @@ protected:
 
 private:
     QPixmap pixmap_;
+    bool behind_ = false;
+    std::function<void()> onVisibility_;
 };
 
 /// The user's JilTV profile banner (Supporter perk): 5:2, a 600×240
@@ -1800,7 +1840,7 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         getSettings()->usercardBannerDisplayMode ==
             QStringLiteral("background"))
     {
-        this->ui_.ivrBanner->setFixedHeight(100);
+        this->ui_.ivrBanner->setBehind();
         headerLayout->addWidget(this->ui_.ivrBanner, 0, 0, Qt::AlignTop);
     }
 
@@ -1819,10 +1859,20 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     // On a banner the picture and details keep off its rounded edges
     if (bannerBehind)
     {
-        this->ui_.jiltvBanner->setOnHeight([headLayout](int shown) {
-            const int pad = shown > 0 ? 10 : 0;
+        const auto updatePadding = [this, headLayout] {
+            const bool onBanner = !this->ui_.jiltvBanner->isHidden() ||
+                                  (this->ui_.ivrBanner != nullptr &&
+                                   !this->ui_.ivrBanner->isHidden());
+            const int pad = onBanner ? 10 : 0;
             headLayout->setContentsMargins(pad, pad, pad, pad);
+        };
+        this->ui_.jiltvBanner->setOnHeight([updatePadding](int /*shown*/) {
+            updatePadding();
         });
+        if (this->ui_.ivrBanner != nullptr)
+        {
+            this->ui_.ivrBanner->setOnVisibility(updatePadding);
+        }
     }
 
     auto head = LayoutCreator<QHBoxLayout>(headLayout);
