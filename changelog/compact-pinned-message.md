@@ -1,0 +1,1 @@
+- Added a compact pinned message option. With Compact collapsed pinned messages on, a collapsed pinned message is one line with the sender and text, and clicking a pinned message no longer selects its text.
