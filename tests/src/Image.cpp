@@ -10,6 +10,8 @@
 #include "Test.hpp"
 
 #include <QColor>
+#include <QCoreApplication>
+#include <QElapsedTimer>
 
 using namespace chatterino;
 
@@ -173,4 +175,172 @@ TEST(Image, BudgetOnlyEvictsEvictableImages)
         {.bytes = 300, .lastUsed = now - seconds(60), .evictable = false},
     };
     EXPECT_TRUE(detail::pickImageBudgetEvictions(pinned, 200, 100).empty());
+}
+
+namespace {
+
+// 2x2 GIF, three frames: red 20ms, blue 60ms, green 100ms
+const unsigned char THREE_FRAME_GIF[] = {
+    0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x02, 0x00, 0x02, 0x00, 0x81, 0x00,
+    0x00, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x21, 0xff, 0x0b, 0x4e, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45,
+    0x32, 0x2e, 0x30, 0x03, 0x01, 0x00, 0x00, 0x00, 0x21, 0xf9, 0x04, 0x04,
+    0x02, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x02,
+    0x00, 0x00, 0x08, 0x06, 0x00, 0x01, 0x08, 0x04, 0x10, 0x10, 0x00, 0x21,
+    0xf9, 0x04, 0x04, 0x06, 0x00, 0x00, 0x00, 0x2c, 0x00, 0x00, 0x00, 0x00,
+    0x02, 0x00, 0x02, 0x00, 0x81, 0x00, 0x00, 0xff, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x06, 0x00, 0x01, 0x08, 0x04, 0x10,
+    0x10, 0x00, 0x21, 0xf9, 0x04, 0x04, 0x0a, 0x00, 0x00, 0x00, 0x2c, 0x00,
+    0x00, 0x00, 0x00, 0x02, 0x00, 0x02, 0x00, 0x81, 0x00, 0xff, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x06, 0x00, 0x01,
+    0x08, 0x04, 0x10, 0x10, 0x00, 0x3b,
+};
+
+QByteArray threeFrameGif()
+{
+    return QByteArray::fromRawData(reinterpret_cast<const char *>(
+                                       THREE_FRAME_GIF),
+                                   sizeof(THREE_FRAME_GIF));
+}
+
+/// Runs the event loop until the decode jobs of all streams are done
+void waitForStreamsComplete()
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (detail::liveAnimationDecoderCount() > 0 && timer.elapsed() < 5000)
+    {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+    ASSERT_EQ(detail::liveAnimationDecoderCount(), 0);
+}
+
+}  // namespace
+
+TEST(Image, DecodePoolIsBounded)
+{
+    EXPECT_GE(detail::imageDecodeThreadCount(), 2);
+    EXPECT_LE(detail::imageDecodeThreadCount(), 4);
+}
+
+TEST(Image, StreamedFramesFullyDecodedUpFront)
+{
+    ImageApplication app;
+    auto frames = detail::openStreamedFrames(threeFrameGif(), 8);
+    ASSERT_NE(frames, nullptr);
+    // every frame fits in the first batch, no decoder stays open
+    EXPECT_EQ(detail::liveAnimationDecoderCount(), 0);
+    ASSERT_TRUE(frames->animated());
+    EXPECT_EQ(frames->frameSize(), QSize(2, 2));
+
+    auto *timer = app.emotes.getGIFTimer();
+    EXPECT_TRUE(hasColor(*frames, Qt::red));
+    timer->advance();  // 20ms
+    EXPECT_TRUE(hasColor(*frames, Qt::blue));
+    timer->advance();  // 40ms
+    timer->advance();  // 60ms
+    EXPECT_TRUE(hasColor(*frames, Qt::blue));
+    timer->advance();  // 80ms
+    EXPECT_TRUE(hasColor(*frames, Qt::green));
+    for (int i = 0; i < 5; ++i)
+    {
+        timer->advance();  // 180ms
+    }
+    EXPECT_TRUE(hasColor(*frames, Qt::red));
+}
+
+TEST(Image, StreamedFramesDecodeAhead)
+{
+    ImageApplication app;
+    auto frames = detail::openStreamedFrames(threeFrameGif(), 1);
+    ASSERT_NE(frames, nullptr);
+    // only the first frame is decoded, but it's known to be animated
+    EXPECT_TRUE(frames->animated());
+    EXPECT_EQ(detail::liveAnimationDecoderCount(), 1);
+
+    // showing it asks for the next frames
+    EXPECT_TRUE(hasColor(*frames, Qt::red));
+    waitForStreamsComplete();
+
+    auto *timer = app.emotes.getGIFTimer();
+    timer->advance();  // 20ms
+    EXPECT_TRUE(hasColor(*frames, Qt::blue));
+    for (int i = 0; i < 3; ++i)
+    {
+        timer->advance();  // 80ms
+    }
+    EXPECT_TRUE(hasColor(*frames, Qt::green));
+    for (int i = 0; i < 5; ++i)
+    {
+        timer->advance();  // 180ms: loops once every frame is known
+    }
+    EXPECT_TRUE(hasColor(*frames, Qt::red));
+}
+
+TEST(Image, StreamedFramesHoldInsteadOfSkipping)
+{
+    ImageApplication app;
+    auto frames = detail::openStreamedFrames(threeFrameGif(), 1);
+    ASSERT_NE(frames, nullptr);
+    auto *timer = app.emotes.getGIFTimer();
+
+    // The clock runs ahead of the decoder (no events are processed, so the
+    // decoded frames can't arrive): the last decoded frame stays.
+    EXPECT_TRUE(hasColor(*frames, Qt::red));
+    for (int i = 0; i < 10; ++i)
+    {
+        timer->advance();
+        EXPECT_TRUE(hasColor(*frames, Qt::red));
+    }
+
+    waitForStreamsComplete();
+    // playback continues with the frame after the held one
+    timer->advance();
+    EXPECT_TRUE(hasColor(*frames, Qt::blue));
+}
+
+TEST(Image, StreamedFramesReopenReleasedDecoder)
+{
+    ImageApplication app;
+    auto frames = detail::openStreamedFrames(threeFrameGif(), 1);
+    ASSERT_NE(frames, nullptr);
+    ASSERT_EQ(detail::liveAnimationDecoderCount(), 1);
+
+    EXPECT_EQ(detail::releaseIdleAnimationDecoders(std::chrono::seconds(0)),
+              1);
+    EXPECT_EQ(detail::liveAnimationDecoderCount(), 0);
+
+    // the decoder is reopened and skips the frame that's already decoded
+    EXPECT_TRUE(hasColor(*frames, Qt::red));
+    QElapsedTimer elapsed;
+    elapsed.start();
+    auto *timer = app.emotes.getGIFTimer();
+    // wait until the second frame arrived
+    while (elapsed.elapsed() < 5000)
+    {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        if (frames->frameSize() && frames->animated())
+        {
+            timer->advance();
+            if (hasColor(*frames, Qt::blue))
+            {
+                break;
+            }
+        }
+    }
+    EXPECT_TRUE(hasColor(*frames, Qt::blue));
+}
+
+TEST(Image, StreamedFramesLimitOpenDecoders)
+{
+    ImageApplication app;
+    std::vector<std::unique_ptr<detail::Frames>> all;
+    for (int i = 0; i < 40; ++i)
+    {
+        all.push_back(detail::openStreamedFrames(threeFrameGif(), 1));
+        ASSERT_NE(all.back(), nullptr);
+    }
+    EXPECT_LE(detail::liveAnimationDecoderCount(), 32);
+    all.clear();
+    EXPECT_EQ(detail::liveAnimationDecoderCount(), 0);
 }
