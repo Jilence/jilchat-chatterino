@@ -1414,6 +1414,30 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
         ->setTooltip("Use your saved account's channels even when you cannot "
                      "moderate the channel you are viewing.")
         ->addTo(*view);
+    SettingWidget::checkbox("Show usercard banners", s.showUsercardBanners)
+        ->addKeywords({"banner", "jiltv", "twitch", "profile"})
+        ->setTooltip("Show the user's profile banner on their usercard if they "
+                     "have one.")
+        ->addTo(*view);
+    const std::vector<std::pair<QString, QVariant>> bannerSources{
+        {"Automatic", "jiltv"},
+        {"Twitch only", "twitch"},
+        {"JilTV only", "jiltvOnly"}};
+    SettingWidget::dropdown("Banner source", s.usercardBannerSource,
+                            bannerSources)
+        ->addKeywords({"banner", "jiltv", "twitch", "profile"})
+        ->setTooltip("Which banner a usercard shows. Automatic: the JilTV "
+                     "banner if the user has one, else their Twitch banner.")
+        ->conditionallyEnabledBy(s.showUsercardBanners)
+        ->addTo(*view);
+    const std::vector<std::pair<QString, QVariant>> bannerDisplayModes{
+        {"Above usercard", "above"}, {"Behind profile", "background"}};
+    SettingWidget::dropdown("Banner display", s.usercardBannerDisplayMode,
+                            bannerDisplayModes)
+        ->addKeywords({"banner", "jiltv", "twitch", "profile"})
+        ->setTooltip("Choose where the user's profile banner is displayed.")
+        ->conditionallyEnabledBy(s.showUsercardBanners)
+        ->addTo(*view);
 
 #ifndef Q_OS_MACOS
     view->addTitle("Tray");
@@ -1721,17 +1745,6 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
             "anyway if Twitch confirms you are a lead moderator. Broadcaster "
             "usercards stay hidden.")
         ->conditionallyEnabledBy(s.hideModActionsOnModUsercards)
-        ->addTo(*view);
-    SettingWidget::checkbox("Show usercard banners", s.showUsercardBanners)
-        ->setTooltip("Show the user's profile banner on their usercard if they "
-                     "have one.")
-        ->addTo(*view);
-    const std::vector<std::pair<QString, QVariant>> bannerDisplayModes{
-        {"Above usercard", "above"}, {"Behind profile", "background"}};
-    SettingWidget::dropdown("Banner display", s.usercardBannerDisplayMode,
-                            bannerDisplayModes)
-        ->setTooltip("Choose where the user's profile banner is displayed.")
-        ->conditionallyEnabledBy(s.showUsercardBanners)
         ->addTo(*view);
 
     view->addStretch();

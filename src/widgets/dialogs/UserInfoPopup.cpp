@@ -1354,17 +1354,24 @@ public:
     explicit UsercardBanner(QWidget *parent)
         : QWidget(parent)
     {
-        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        // As high as the JilTV banner, above the usercard or behind it
+        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        this->setFixedHeight(100);
     }
 
-    bool hasHeightForWidth() const override
+    /// Called whenever the banner is shown or hidden
+    void setOnVisibility(std::function<void()> onVisibility)
     {
-        return true;
+        this->onVisibility_ = std::move(onVisibility);
     }
 
-    int heightForWidth(int width) const override
+    void setVisible(bool visible) override
     {
-        return qRound(width * 0.2);
+        QWidget::setVisible(visible);
+        if (this->onVisibility_)
+        {
+            this->onVisibility_();
+        }
     }
 
     void setPixmap(QPixmap pixmap)
@@ -1379,6 +1386,16 @@ public:
     }
 
 protected:
+    void resizeEvent(QResizeEvent * /*event*/) override
+    {
+        // Like the JilTV banner: about 4:1 of the usercard's width
+        const int h = std::clamp(qRound(this->width() / 4.0), 90, 150);
+        if (this->height() != h)
+        {
+            this->setFixedHeight(h);
+        }
+    }
+
     void paintEvent(QPaintEvent * /*event*/) override
     {
         QPainter painter(this);
@@ -1416,6 +1433,7 @@ protected:
 
 private:
     QPixmap pixmap_;
+    std::function<void()> onVisibility_;
 };
 
 /// The user's JilTV profile banner (Supporter perk): 5:2, a 600×240
@@ -1427,8 +1445,11 @@ private:
 class JiltvUsercardBanner : public QWidget
 {
 public:
-    explicit JiltvUsercardBanner(QWidget *parent)
+    /// `behind`: lies behind the profile header, dimmed and fading out;
+    /// otherwise a strip of its own above the usercard
+    JiltvUsercardBanner(QWidget *parent, bool behind)
         : QWidget(parent)
+        , behind_(behind)
     {
         // A strip across the top of the header, behind the picture and the
         // first lines of details (like Twitch banners in background mode);
@@ -1512,15 +1533,18 @@ protected:
             QRect target(QPoint(0, 0), size);
             target.moveCenter(this->rect().center());
             p.drawPixmap(target, pixmap);
-            // Dimmed so the name and details on top stay readable
-            p.fillRect(this->rect(), QColor(0, 0, 0, 110));
-            // Fades out over the lower half
-            p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
-            QLinearGradient fade(0, 0, 0, this->height());
-            fade.setColorAt(0.0, QColor(0, 0, 0, 255));
-            fade.setColorAt(0.45, QColor(0, 0, 0, 255));
-            fade.setColorAt(1.0, QColor(0, 0, 0, 0));
-            p.fillRect(this->rect(), fade);
+            if (this->behind_)
+            {
+                // Dimmed so the name and details on top stay readable
+                p.fillRect(this->rect(), QColor(0, 0, 0, 110));
+                // Fades out over the lower half
+                p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+                QLinearGradient fade(0, 0, 0, this->height());
+                fade.setColorAt(0.0, QColor(0, 0, 0, 255));
+                fade.setColorAt(0.45, QColor(0, 0, 0, 255));
+                fade.setColorAt(1.0, QColor(0, 0, 0, 0));
+                p.fillRect(this->rect(), fade);
+            }
         }
         QPainter painter(this);
         painter.drawPixmap(0, 0, layer);
@@ -1612,6 +1636,7 @@ private:
     std::function<QString()> source_;
     std::function<void(bool)> onChanged_;
     std::function<void(int)> onHeight_;
+    bool behind_;
     QString url_;
     QBuffer *buffer_ = nullptr;
     QMovie *movie_ = nullptr;
@@ -1752,10 +1777,23 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                       .withoutMargin();
     auto layout = layers.emplace<QVBoxLayout>();
 
+    // Profile banners: the JilTV one, else the Twitch one, as the banner
+    // settings choose
+    const bool bannersShown = getSettings()->showUsercardBanners &&
+                              (!getApp()->getStreamerMode()->isEnabled() ||
+                               !getSettings()->streamerModeHideUsercardBanners);
+    const bool bannerBehind = getSettings()->usercardBannerDisplayMode ==
+                              QStringLiteral("background");
+    // Created first so it paints below the header when behind it
+    this->ui_.jiltvBanner = new JiltvUsercardBanner(this, bannerBehind);
+    if (!bannerBehind)
+    {
+        layout->addWidget(this->ui_.jiltvBanner);
+    }
+
     // IVR profile banner
-    if (getSettings()->showUsercardBanners &&
-        (!getApp()->getStreamerMode()->isEnabled() ||
-         !getSettings()->streamerModeHideUsercardBanners))
+    if (bannersShown && getSettings()->usercardBannerSource.getValue() !=
+                            QStringLiteral("jiltvOnly"))
     {
         auto *ivrBanner = new UsercardBanner(this);
         ivrBanner->hide();
@@ -1780,26 +1818,39 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         getSettings()->usercardBannerDisplayMode ==
             QStringLiteral("background"))
     {
-        this->ui_.ivrBanner->setFixedHeight(100);
         headerLayout->addWidget(this->ui_.ivrBanner, 0, 0, Qt::AlignTop);
     }
 
-    // JilTV profile banner (in place of the Twitch one), behind the whole
-    // header: picture and details lie on it, the usercard keeps its height.
-    // Created first so it paints below them.
-    this->ui_.jiltvBanner = new JiltvUsercardBanner(this);
+    // JilTV profile banner (in place of the Twitch one) behind the whole
+    // header: picture and details lie on it, the usercard keeps its height
     this->ui_.jiltvBanner->setFixedHeight(100);
-    headerLayout->addWidget(this->ui_.jiltvBanner, 0, 0, Qt::AlignTop);
+    if (bannerBehind)
+    {
+        headerLayout->addWidget(this->ui_.jiltvBanner, 0, 0, Qt::AlignTop);
+    }
 
     // first line
     auto *headLayout = new QHBoxLayout;
     headLayout->setContentsMargins(0, 0, 0, 0);
     headerLayout->addLayout(headLayout, 0, 0);
     // On a banner the picture and details keep off its rounded edges
-    this->ui_.jiltvBanner->setOnHeight([headLayout](int shown) {
-        const int pad = shown > 0 ? 10 : 0;
-        headLayout->setContentsMargins(pad, pad, pad, pad);
-    });
+    if (bannerBehind)
+    {
+        const auto updatePadding = [this, headLayout] {
+            const bool onBanner = !this->ui_.jiltvBanner->isHidden() ||
+                                  (this->ui_.ivrBanner != nullptr &&
+                                   !this->ui_.ivrBanner->isHidden());
+            const int pad = onBanner ? 10 : 0;
+            headLayout->setContentsMargins(pad, pad, pad, pad);
+        };
+        this->ui_.jiltvBanner->setOnHeight([updatePadding](int /*shown*/) {
+            updatePadding();
+        });
+        if (this->ui_.ivrBanner != nullptr)
+        {
+            this->ui_.ivrBanner->setOnVisibility(updatePadding);
+        }
+    }
 
     auto head = LayoutCreator<QHBoxLayout>(headLayout);
     {
@@ -4506,6 +4557,12 @@ void UserInfoPopup::updateUserData()
         this->updateAvatarUrl();
         this->ui_.jiltvBanner->setSource(
             [login = user.login] {
+                // Streamer mode may hide banners
+                if (getApp()->getStreamerMode()->isEnabled() &&
+                    getSettings()->streamerModeHideUsercardBanners)
+                {
+                    return QString{};
+                }
                 return Jiltv::instance().bannerUrl(login);
             },
             [this](bool shown) {

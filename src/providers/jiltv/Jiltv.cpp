@@ -765,7 +765,9 @@ ImagePtr Jiltv::frame(const QString &login, const QString &channel)
 
 QString Jiltv::bannerUrl(const QString &login)
 {
-    if (!getSettings()->showJiltvBanners)
+    if (!getSettings()->showUsercardBanners ||
+        getSettings()->usercardBannerSource.getValue() ==
+            QStringLiteral("twitch"))
     {
         return {};
     }

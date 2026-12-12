@@ -713,6 +713,18 @@ void Settings::migrate(bool isTest)
         ranMigration = true;
     }
 
+    if (this->forkDefaultsVersion.getValue() < 2)
+    {
+        // JilTV and Twitch banners share one setting now. Whoever turned
+        // JilTV banners off keeps seeing only Twitch banners.
+        if (this->showJiltvBanners.hasValueBeenSet() && !this->showJiltvBanners)
+        {
+            this->usercardBannerSource.setValue(QStringLiteral("twitch"));
+        }
+        this->forkDefaultsVersion.setValue(2);
+        ranMigration = true;
+    }
+
     if (ranMigration)
     {
         qCInfo(LOG) << "Saving settings after migrations";

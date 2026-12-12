@@ -1,0 +1,1 @@
+- Changed usercard banners to one setting. JilTV and Twitch banners now share Show usercard banners (on by default) with a banner source (Automatic, Twitch only, JilTV only), and the banner display and streamer mode options apply to both.
