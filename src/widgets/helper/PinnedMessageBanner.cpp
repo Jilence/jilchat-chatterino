@@ -363,6 +363,16 @@ PinnedMessageBanner::PinnedMessageBanner(Split *split, QWidget *parent)
         },
         this->managedConnections_);
 
+    getSettings()->compactPinnedMessages.connect(
+        [this](const bool &, auto) {
+            if (!this->isVisible())
+            {
+                return;
+            }
+            this->updateScaling();
+            this->updateGeometry();
+        },
+        this->managedConnections_, false);
     getSettings()->alwaysExpandPinnedMessages.connect(
         [this](const bool &enabled, auto) {
             if (!this->isVisible())
@@ -812,8 +822,22 @@ void PinnedMessageBanner::resizeEvent(QResizeEvent *event)
         auto &snapshot = this->messageView_->getMessagesSnapshot();
         if (!snapshot.empty())
         {
-            this->messageView_->setFixedHeight(
-                std::min(snapshot[0]->getHeight(), MAX_EXPANDED_HEIGHT));
+            int contentHeight = snapshot[0]->getHeight();
+            int firstLineHeight = snapshot[0]->getFirstLineHeight();
+            // Without the compact line, a message that fits in one line
+            // has nothing to open
+            if (!getSettings()->compactPinnedMessages &&
+                contentHeight <= firstLineHeight)
+            {
+                this->isExpanded_ = false;
+                this->messageView_->setCollapseMessages(true);
+                this->messageView_->setFixedHeight(firstLineHeight);
+            }
+            else
+            {
+                this->messageView_->setFixedHeight(
+                    std::min(contentHeight, MAX_EXPANDED_HEIGHT));
+            }
         }
     }
     this->updateHeaderText();
@@ -824,7 +848,8 @@ void PinnedMessageBanner::updateHeaderText()
     const QString dot = QString::fromUtf8(" \xC2\xB7 ");
     const QString time =
         this->timeText_.isEmpty() ? QString{} : dot + this->timeText_;
-    if (this->isExpanded_ || this->pinText_.isEmpty())
+    if (this->isExpanded_ || this->pinText_.isEmpty() ||
+        !getSettings()->compactPinnedMessages)
     {
         this->pinnerLabel_->setText("Pinned by " + this->pinnerName_ + time);
         this->pinnerLabel_->setToolTip({});
@@ -860,6 +885,20 @@ void PinnedMessageBanner::toggleExpansion()
     if (snapshot.empty())
     {
         return;
+    }
+
+    if (!getSettings()->compactPinnedMessages)
+    {
+        int contentHeight = snapshot[0]->getHeight() + 4;
+        int firstLineHeight = snapshot[0]->getFirstLineHeight();
+        if (contentHeight <= firstLineHeight + 4)
+        {
+            this->isExpanded_ = false;
+            this->messageView_->setCollapseMessages(true);
+            this->messageView_->setFixedHeight(firstLineHeight);
+            this->updateGeometry();
+            return;
+        }
     }
 
     this->isExpanded_ = !this->isExpanded_;
@@ -959,16 +998,25 @@ void PinnedMessageBanner::updateScaling()
 
     if (!snapshot.empty())
     {
+        const bool compact = getSettings()->compactPinnedMessages;
+        int contentHeight = snapshot[0]->getHeight();
+        const int firstLineHeight = snapshot[0]->getFirstLineHeight();
+        const bool isTruncated = contentHeight > firstLineHeight;
+
         if (getSettings()->alwaysExpandPinnedMessages && !this->isExpanded_ &&
-            !this->userManuallyCollapsed_)
+            !this->userManuallyCollapsed_ && (compact || isTruncated))
         {
             this->isExpanded_ = true;
             this->messageView_->setCollapseMessages(false);
             this->messageView_->performLayout();
+            contentHeight = snapshot[0]->getHeight();
         }
 
-        // Open: the whole message with badges. Collapsed: only the header
-        // line, which then holds the sender and the text.
+        if (!compact && !isTruncated && this->isExpanded_)
+        {
+            this->isExpanded_ = false;
+        }
+
         if (this->isExpanded_)
         {
             // A hidden view doesn't lay its message out, so it is shown
@@ -978,8 +1026,8 @@ void PinnedMessageBanner::updateScaling()
             if (wasHidden)
             {
                 this->messageView_->performLayout();
+                contentHeight = snapshot[0]->getHeight();
             }
-            const int contentHeight = snapshot[0]->getHeight();
             this->messageView_->setFixedHeight(
                 std::max(1, std::min(contentHeight, MAX_EXPANDED_HEIGHT)));
             if (contentHeight <= 0 || wasHidden)
@@ -999,13 +1047,20 @@ void PinnedMessageBanner::updateScaling()
             }
             this->moreLabel_->setText(QString::fromUtf8("\xE2\x96\xB2 Less"));
         }
-        else
+        else if (compact)
         {
+            // Only the header line, which then holds the sender and text
             this->messageView_->hide();
             this->moreLabel_->setText(QString::fromUtf8("\xE2\x96\xBC More"));
         }
+        else
+        {
+            this->messageView_->show();
+            this->messageView_->setFixedHeight(firstLineHeight);
+            this->moreLabel_->setText(QString::fromUtf8("\xE2\x96\xBC More"));
+        }
 
-        this->moreLabel_->setVisible(true);
+        this->moreLabel_->setVisible(compact || isTruncated);
         this->updateHeaderText();
     }
 }

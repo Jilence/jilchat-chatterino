@@ -426,6 +426,13 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
         ->setTooltip("Automatically show the full content of long pins without "
                      "requiring a click.")
         ->addTo(*view);
+    SettingWidget::checkbox("Compact collapsed pinned messages",
+                            s.compactPinnedMessages)
+        ->addKeywords({"pin", "pinned", "compact", "collapse", "small"})
+        ->setTooltip("Show a collapsed pinned message as a single line with "
+                     "the sender and as much of the text as fits, without "
+                     "badges.")
+        ->addTo(*view);
 
     SettingWidget::checkbox("Enable /pin <message text>",
                             s.enablePinCommandMessages)
