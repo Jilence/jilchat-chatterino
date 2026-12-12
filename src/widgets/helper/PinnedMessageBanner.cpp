@@ -364,7 +364,7 @@ PinnedMessageBanner::PinnedMessageBanner(Split *split, QWidget *parent)
         this->managedConnections_);
 
     getSettings()->compactPinnedMessages.connect(
-        [this](const bool &, auto) {
+        [this](bool, const auto &) {
             if (!this->isVisible())
             {
                 return;
@@ -1073,8 +1073,8 @@ bool PinnedMessageBanner::eventFilter(QObject *obj, QEvent *event)
         (event->type() == QEvent::MouseButtonPress ||
          event->type() == QEvent::MouseButtonDblClick))
     {
-        auto *mouseEvent = static_cast<QMouseEvent *>(event);
-        if (mouseEvent->button() == Qt::LeftButton &&
+        auto *mouseEvent = dynamic_cast<QMouseEvent *>(event);
+        if (mouseEvent != nullptr && mouseEvent->button() == Qt::LeftButton &&
             !shouldLetEmbeddedMessageHandleClick(this->messageView_,
                                                  mouseEvent))
         {
