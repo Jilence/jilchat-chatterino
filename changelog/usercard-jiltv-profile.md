@@ -1,0 +1,1 @@
+- Added a JilTV profile button to usercards. For users with a JilTV account it replaces the 7TV button and opens their JilTV profile, and the avatar menu gets Open JilTV user in browser.

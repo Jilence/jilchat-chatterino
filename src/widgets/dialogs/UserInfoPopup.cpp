@@ -2337,6 +2337,14 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                                      openLogs);
 
         auto openSevenTVUser = [this] {
+            if (!this->jiltvUserID_.isEmpty() &&
+                getSettings()->showJiltvUsercardButton)
+            {
+                QDesktopServices::openUrl(
+                    QUrl(QStringLiteral("https://jiltv.app/users/") +
+                         this->jiltvUserID_));
+                return;
+            }
             if (this->seventvUserID_.isEmpty())
             {
                 this->refreshSevenTVUserButtonVisibility();
@@ -3076,6 +3084,11 @@ void UserInfoPopup::installEvents()
             this->refreshSevenTVUserButtonVisibility();
         },
         this->signalHolder_);
+    getSettings()->showJiltvUsercardButton.connect(
+        [this](bool) {
+            this->refreshSevenTVUserButtonVisibility();
+        },
+        this->signalHolder_, false);
     getSettings()->showUsercardNameHistoryButton.connect(
         [this](bool) {
             this->updateNameHistoryButton();
@@ -3377,6 +3390,7 @@ void UserInfoPopup::setData(const QString &name,
     this->seventvUserID_.clear();
     this->seventvUserLookupInFlight_ = false;
     this->seventvUserLookupFinished_ = false;
+    this->clearJiltvUser();
     this->refreshSevenTVUserButtonVisibility();
     this->refreshSeventvPaint();
     this->refreshTargetModerationStatus();
@@ -4524,6 +4538,7 @@ void UserInfoPopup::updateUserData()
         this->seventvUserID_.clear();
         this->seventvUserLookupInFlight_ = false;
         this->seventvUserLookupFinished_ = true;
+        this->clearJiltvUser();
         this->refreshSevenTVUserButtonVisibility();
     };
     const auto onUserFetched = [this, isCurrentRequest,
@@ -5082,6 +5097,63 @@ void UserInfoPopup::loadAvatar(const QString &userID, const QString &pictureURL,
     {
         this->loadSevenTVAvatar(userID, isKick);
     }
+    if (!isKick)
+    {
+        this->loadJiltvUser(userID);
+    }
+}
+
+void UserInfoPopup::clearJiltvUser()
+{
+    ++this->jiltvUserRequestGeneration_;
+    this->jiltvUserID_.clear();
+}
+
+void UserInfoPopup::loadJiltvUser(const QString &twitchUserID)
+{
+    this->clearJiltvUser();
+    if (twitchUserID.isEmpty() || !getSettings()->enableJiltv)
+    {
+        this->refreshSevenTVUserButtonVisibility();
+        return;
+    }
+
+    // JilTV accounts by Twitch ID, from JilTV's public GraphQL API
+    const QJsonObject body{
+        {"query",
+         "query($id:String!){userByPlatform(platform:TWITCH,platformId:$id)"
+         "{id}}"},
+        {"variables", QJsonObject{{"id", twitchUserID}}},
+    };
+    NetworkRequest(
+        QUrl(Jiltv::instance().apiUrl() + QStringLiteral("/v1/graphql")),
+        NetworkRequestType::Post)
+        .json(body)
+        .timeout(15000)
+        .caller(this)
+        .onSuccess([this, generation = this->jiltvUserRequestGeneration_](
+                       const NetworkResult &result) {
+            if (generation != this->jiltvUserRequestGeneration_)
+            {
+                return;
+            }
+            const auto id = result.parseJson()
+                                .value("data")
+                                .toObject()
+                                .value("userByPlatform")
+                                .toObject()
+                                .value("id")
+                                .toString();
+            // Goes into a URL path, so only what JilTV's IDs are made of
+            const bool valid =
+                !id.isEmpty() && id.size() <= 64 &&
+                std::ranges::all_of(id, [](QChar c) {
+                    return c.isLetterOrNumber() || c == u'-' || c == u'_';
+                });
+            this->jiltvUserID_ = valid ? id : QString{};
+            this->refreshSevenTVUserButtonVisibility();
+        })
+        .execute();
 }
 
 void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
@@ -6099,6 +6171,17 @@ void UserInfoPopup::refreshSevenTVUserButtonVisibility()
         return;
     }
 
+    // A JilTV account takes the place of the 7TV profile
+    if (!this->jiltvUserID_.isEmpty() && getSettings()->showJiltvUsercardButton)
+    {
+        this->ui_.sevenTVUserLabel->setText(QStringLiteral("JilTV"));
+        this->ui_.sevenTVUserLabel->setVisible(true);
+        this->ui_.sevenTVUserLabel->setEnabled(true);
+        this->ui_.sevenTVUserLabel->setToolTip("Open JilTV profile");
+        return;
+    }
+    this->ui_.sevenTVUserLabel->setText(QStringLiteral("7TV"));
+
     const bool settingEnabled = getSettings()->showSevenTVUsercardButton;
     const bool hasSevenTVUser = !this->seventvUserID_.isEmpty();
     const bool lookupPending =
@@ -6628,6 +6711,15 @@ void UserInfoPopup::appendCommonProfileActions(QMenu *menu)
                             QDesktopServices::openUrl(QUrl(
                                 "https://lurkology.com/logs?c=" + username));
                         });
+    }
+
+    if (!this->jiltvUserID_.isEmpty())
+    {
+        menu->addAction(
+            "Open &JilTV user in browser", this, [id = this->jiltvUserID_] {
+                QDesktopServices::openUrl(
+                    QUrl(QStringLiteral("https://jiltv.app/users/") + id));
+            });
     }
 
     if (!this->seventvUserID_.isEmpty())

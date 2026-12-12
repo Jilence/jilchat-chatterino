@@ -1070,6 +1070,8 @@ public:
     BoolSetting showUsercardStatus = {"/usercard/showStatus", true};
     BoolSetting showSevenTVUsercardButton = {"/usercard/showSevenTVButton",
                                              true};
+    /// Shows "JilTV" in place of the 7TV button for users with a JilTV account
+    BoolSetting showJiltvUsercardButton = {"/usercard/showJiltvButton", true};
     BoolSetting showUsercardNameHistoryButton = {
         "/usercard/showNameHistoryButton", true};
     BoolSetting showUsercardBanners = {"/usercard/showBanners", true};

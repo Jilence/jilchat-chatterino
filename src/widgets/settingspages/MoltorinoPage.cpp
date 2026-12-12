@@ -1343,6 +1343,12 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
         ->setTooltip("Show a compact year and month value next to subscription "
                      "month counts after the first year.")
         ->addTo(*view);
+    SettingWidget::checkbox("Show JilTV profile button",
+                            s.showJiltvUsercardButton)
+        ->addKeywords({"jiltv", "profile", "usercard"})
+        ->setTooltip("For users with a JilTV account, the usercard button "
+                     "opens their JilTV profile in place of their 7TV profile.")
+        ->addTo(*view);
     SettingWidget::checkbox("Show 7TV profile button",
                             s.showSevenTVUsercardButton)
         ->setTooltip("Show a usercard button that opens the user's 7TV profile "
