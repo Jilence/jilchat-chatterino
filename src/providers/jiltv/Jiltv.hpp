@@ -74,6 +74,10 @@ public:
     std::shared_ptr<Paint> paintById(const QString &id) const;
     /// A frame from the catalog, or nullptr
     ImagePtr frameById(const QString &id) const;
+
+    /// A frame image, decoded at 160 px: frames are shown at most about 100
+    /// px, and 120 frames at 256 px would be over the decoded image limit
+    static ImagePtr frameImage(const QString &url);
     /// Remembers what `login` wears and redraws when it changed. Without
     /// `frame` (or `banner`) it stays as it was.
     void setWorn(const QString &login, const QString &paint,

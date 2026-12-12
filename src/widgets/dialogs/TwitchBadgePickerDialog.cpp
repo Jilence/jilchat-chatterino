@@ -6985,7 +6985,7 @@ ImagePtr TwitchBadgePickerDialog::jiltvFrameImage(const QString &id) const
     {
         if (frame.id == id)
         {
-            return Image::fromUrl(Url{frame.image1x});
+            return Jiltv::frameImage(frame.image1x);
         }
     }
     return nullptr;

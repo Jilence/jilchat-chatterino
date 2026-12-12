@@ -1,0 +1,1 @@
+- Fixed long animated JilTV frames not showing. Frames such as Vice City Sunset were over the memory limit for one image and are now decoded smaller.
