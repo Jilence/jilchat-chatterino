@@ -321,14 +321,6 @@ PinnedMessageBanner::PinnedMessageBanner(Split *split, QWidget *parent)
         this->messageView_->setTransparentBackground(true);
     });
 
-    this->managedConnections_.emplace_back(
-        this->messageView_->mouseDown.connect([this](QMouseEvent *event) {
-            if (event->button() == Qt::LeftButton &&
-                !shouldLetEmbeddedMessageHandleClick(this->messageView_, event))
-            {
-                this->toggleExpansion();
-            }
-        }));
     this->messageView_->setOverrideFlags(pinnedMessageFlags());
     this->signalHolder_.managedConnect(
         getApp()->getWindows()->wordFlagsChanged, [this]() {
@@ -572,7 +564,11 @@ void PinnedMessageBanner::setPinnedMessage(
 
     this->pinnerName_ =
         pin->pinnerName.isEmpty() ? "Moderator" : pin->pinnerName;
-    this->pinnerLabel_->setText("Pinned by " + this->pinnerName_);
+    this->authorName_ =
+        pin->authorName.isEmpty() ? pin->authorLogin : pin->authorName;
+    this->pinText_ = pin->text.simplified();
+    this->timeText_.clear();
+    this->updateHeaderText();
 
     int displayMode = getSettings()->pinTimerDisplay;
 
@@ -816,23 +812,35 @@ void PinnedMessageBanner::resizeEvent(QResizeEvent *event)
         auto &snapshot = this->messageView_->getMessagesSnapshot();
         if (!snapshot.empty())
         {
-            int contentHeight = snapshot[0]->getHeight();
-            int firstLineHeight = snapshot[0]->getFirstLineHeight();
-            bool isTruncated = contentHeight > firstLineHeight;
-
-            if (!isTruncated)
-            {
-                this->isExpanded_ = false;
-                this->messageView_->setCollapseMessages(true);
-                this->messageView_->setFixedHeight(firstLineHeight);
-            }
-            else
-            {
-                this->messageView_->setFixedHeight(
-                    std::min(contentHeight, MAX_EXPANDED_HEIGHT));
-            }
+            this->messageView_->setFixedHeight(
+                std::min(snapshot[0]->getHeight(), MAX_EXPANDED_HEIGHT));
         }
     }
+    this->updateHeaderText();
+}
+
+void PinnedMessageBanner::updateHeaderText()
+{
+    const QString dot = QString::fromUtf8(" \xC2\xB7 ");
+    const QString time =
+        this->timeText_.isEmpty() ? QString{} : dot + this->timeText_;
+    if (this->isExpanded_ || this->pinText_.isEmpty())
+    {
+        this->pinnerLabel_->setText("Pinned by " + this->pinnerName_ + time);
+        this->pinnerLabel_->setToolTip({});
+        return;
+    }
+
+    // Collapsed: the whole message in one line, cut to the space there is
+    const QString prefix =
+        this->authorName_.isEmpty() ? QString{} : this->authorName_ + ": ";
+    const QFontMetrics metrics(this->pinnerLabel_->font());
+    const int available = this->pinnerLabel_->contentsRect().width() -
+                          metrics.horizontalAdvance(prefix + time) - 4;
+    const auto text = metrics.elidedText(this->pinText_, Qt::ElideRight,
+                                         std::max(available, 0));
+    this->pinnerLabel_->setText(prefix + text + time);
+    this->pinnerLabel_->setToolTip("Pinned by " + this->pinnerName_);
 }
 
 void PinnedMessageBanner::mousePressEvent(QMouseEvent *event)
@@ -851,19 +859,6 @@ void PinnedMessageBanner::toggleExpansion()
     auto &snapshot = this->messageView_->getMessagesSnapshot();
     if (snapshot.empty())
     {
-        return;
-    }
-
-    int contentHeight = snapshot[0]->getHeight() + 4;
-    int firstLineHeight = snapshot[0]->getFirstLineHeight();
-    bool isTruncated = contentHeight > firstLineHeight + 4;
-
-    if (!isTruncated)
-    {
-        this->isExpanded_ = false;
-        this->messageView_->setCollapseMessages(true);
-        this->messageView_->setFixedHeight(firstLineHeight);
-        this->updateGeometry();
         return;
     }
 
@@ -964,42 +959,79 @@ void PinnedMessageBanner::updateScaling()
 
     if (!snapshot.empty())
     {
-        int contentHeight = snapshot[0]->getHeight();
-        int firstLineHeight = snapshot[0]->getFirstLineHeight();
-        bool isTruncated = contentHeight > firstLineHeight;
-
-        if (isTruncated && getSettings()->alwaysExpandPinnedMessages &&
-            !this->isExpanded_ && !this->userManuallyCollapsed_)
+        if (getSettings()->alwaysExpandPinnedMessages && !this->isExpanded_ &&
+            !this->userManuallyCollapsed_)
         {
             this->isExpanded_ = true;
             this->messageView_->setCollapseMessages(false);
             this->messageView_->performLayout();
-            contentHeight = snapshot[0]->getHeight();
         }
 
-        if (!isTruncated && this->isExpanded_)
-        {
-            this->isExpanded_ = false;
-        }
-
+        // Open: the whole message with badges. Collapsed: only the header
+        // line, which then holds the sender and the text.
         if (this->isExpanded_)
         {
+            // A hidden view doesn't lay its message out, so it is shown
+            // before its height is taken
+            const bool wasHidden = this->messageView_->isHidden();
+            this->messageView_->show();
+            if (wasHidden)
+            {
+                this->messageView_->performLayout();
+            }
+            const int contentHeight = snapshot[0]->getHeight();
             this->messageView_->setFixedHeight(
-                std::min(contentHeight, MAX_EXPANDED_HEIGHT));
+                std::max(1, std::min(contentHeight, MAX_EXPANDED_HEIGHT)));
+            if (contentHeight <= 0 || wasHidden)
+            {
+                // Laid out once the view is on screen; measure again then
+                QTimer::singleShot(0, this, [this] {
+                    auto &snap = this->messageView_->getMessagesSnapshot();
+                    if (this->isExpanded_ && !snap.empty())
+                    {
+                        this->messageView_->performLayout();
+                        this->messageView_->setFixedHeight(
+                            std::max(1, std::min(snap[0]->getHeight(),
+                                                 MAX_EXPANDED_HEIGHT)));
+                        this->updateGeometry();
+                    }
+                });
+            }
             this->moreLabel_->setText(QString::fromUtf8("\xE2\x96\xB2 Less"));
         }
         else
         {
-            this->messageView_->setFixedHeight(firstLineHeight);
+            this->messageView_->hide();
             this->moreLabel_->setText(QString::fromUtf8("\xE2\x96\xBC More"));
         }
 
-        this->moreLabel_->setVisible(isTruncated);
+        this->moreLabel_->setVisible(true);
+        this->updateHeaderText();
     }
 }
 
 bool PinnedMessageBanner::eventFilter(QObject *obj, QEvent *event)
 {
+    // A click on the message opens or collapses the banner. It is taken
+    // here, before the view starts selecting text with it.
+    if (obj == this->messageView_ &&
+        (event->type() == QEvent::MouseButtonPress ||
+         event->type() == QEvent::MouseButtonDblClick))
+    {
+        auto *mouseEvent = static_cast<QMouseEvent *>(event);
+        if (mouseEvent->button() == Qt::LeftButton &&
+            !shouldLetEmbeddedMessageHandleClick(this->messageView_,
+                                                 mouseEvent))
+        {
+            if (event->type() == QEvent::MouseButtonPress)
+            {
+                this->toggleExpansion();
+            }
+            this->messageView_->clearSelection();
+            return true;
+        }
+    }
+
     if (obj == this->messageView_ && event->type() == QEvent::Wheel)
     {
         auto *wheelEvent = static_cast<QWheelEvent *>(event);
@@ -1114,15 +1146,9 @@ void PinnedMessageBanner::updateTimer()
         }
     }
 
-    if ((displayMode == 0 || displayMode == 1) && !timeStr.isEmpty())
-    {
-        this->pinnerLabel_->setText(QString("Pinned by %1 \xC2\xB7 %2")
-                                        .arg(this->pinnerName_, timeStr));
-    }
-    else
-    {
-        this->pinnerLabel_->setText("Pinned by " + this->pinnerName_);
-    }
+    this->timeText_ =
+        (displayMode == 0 || displayMode == 1) ? timeStr : QString{};
+    this->updateHeaderText();
 
     if ((displayMode == 0 || displayMode == 2) && !countdownStr.isEmpty())
     {
