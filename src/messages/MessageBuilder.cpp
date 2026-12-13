@@ -358,13 +358,13 @@ void appendLiveUpdateAddRemoveElements(
 
     if (emotes.size() == 1)
     {
-        builder.emplaceSystemTextAndUpdate(QString(" %1 emote ").arg(platform),
+        builder.emplaceSystemTextAndUpdate(QString("%1 emote").arg(platform),
                                            messageText);
     }
     else
     {
         builder.emplaceSystemTextAndUpdate(
-            QString(" %1 %2 emotes ").arg(emotes.size()).arg(platform),
+            QString("%1 %2 emotes").arg(emotes.size()).arg(platform),
             messageText);
     }
 

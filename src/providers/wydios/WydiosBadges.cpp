@@ -9,24 +9,21 @@
 #include "common/QLogging.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
-#include "singletons/WindowManager.hpp"
 
-#include <QDateTime>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUrl>
-#include <QUrlQuery>
 
 #include <mutex>
-#include <shared_mutex>
 
 namespace chatterino {
 namespace {
 
-constexpr auto USER_URL = "https://api.wydios.de/user/get";
+static QUrl url("https://api.wydios.de/badges?platform=twitch");
+
 constexpr qsizetype MAX_PAYLOAD_SIZE = 1024 * 1024;
-constexpr qint64 REFRESH_INTERVAL = 30LL * 60 * 1000;
-constexpr qint64 RETRY_AFTER_ERROR = 5LL * 60 * 1000;
+constexpr int REFRESH_INTERVAL = 30 * 1000;
 
 bool validUserId(const QString &id)
 {
@@ -46,46 +43,32 @@ bool validUserId(const QString &id)
     return true;
 }
 
-bool validImageUrl(const QString &value)
-{
-    const QUrl url(value, QUrl::StrictMode);
-
-    return value.size() <= 2048 && url.isValid() &&
-           url.scheme() == QStringLiteral("https") &&
-           url.host().compare(QStringLiteral("api.wydios.de"),
-                              Qt::CaseInsensitive) == 0 &&
-           url.userInfo().isEmpty() && url.port(-1) == -1 && !url.hasFragment();
-}
-
 std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
 {
     const auto id = object.value("id").toVariant().toString();
     const auto slug = object.value("slug").toString();
     const auto name = object.value("name").toString();
-    const auto description = object.value("description").toString();
-    const auto urls = object.value("urls").toObject();
 
+    const auto urls = object.value("urls").toObject();
     const auto imageUrl18 = urls.value("18").toString();
     const auto imageUrl36 = urls.value("36").toString();
     const auto imageUrl72 = urls.value("72").toString();
 
-    if (id.isEmpty() || id.size() > 64 || slug.isEmpty() || slug.size() > 64 ||
-        name.isEmpty() || name.size() > 256 || description.size() > 1024 ||
-        !validImageUrl(imageUrl18) || !validImageUrl(imageUrl36) ||
-        !validImageUrl(imageUrl72))
+    if (id.isEmpty() || name.isEmpty() ||
+        imageUrl18.isEmpty() || imageUrl36.isEmpty() ||
+        imageUrl72.isEmpty())
     {
         return nullptr;
     }
 
     return std::make_shared<const Emote>(Emote{
         .name = EmoteName{QStringLiteral("wydios:") + slug},
-        .images =
-            ImageSet{
-                Image::fromUrl(Url{imageUrl18}, 1.0, QSize(18, 18)),
-                Image::fromUrl(Url{imageUrl36}, 0.5, QSize(36, 36)),
-                Image::fromUrl(Url{imageUrl72}, 0.25, QSize(72, 72)),
-            },
-        .tooltip = Tooltip{description.toHtmlEscaped()},
+        .images = ImageSet{
+            Image::fromUrl(Url{imageUrl18}, 1.0, QSize(18, 18)),
+            Image::fromUrl(Url{imageUrl36}, 0.5, QSize(36, 36)),
+            Image::fromUrl(Url{imageUrl72}, 0.25, QSize(72, 72)),
+        },
+        .tooltip = Tooltip{QStringLiteral("Wydios ") + name.toHtmlEscaped()},
         .homePage = Url{},
         .id = EmoteId{id},
     });
@@ -95,22 +78,25 @@ std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
 
 void WydiosBadges::initialize()
 {
-    // Refresh cached user badges periodically.
-    this->refreshTimer_.setInterval(static_cast<int>(REFRESH_INTERVAL));
+    this->refreshTimer_.setInterval(REFRESH_INTERVAL);
 
-    QObject::connect(&this->refreshTimer_, &QTimer::timeout, this, [this] {
-        std::unique_lock lock(this->mutex_);
-        this->fetchedAt_.clear();
-    });
+    QObject::connect(
+        &this->refreshTimer_,
+        &QTimer::timeout,
+        this,
+        [this] {
+            this->requestBadges();
+        });
 
     this->refreshTimer_.start();
+
+    // Load all badges when the application starts.
+    this->requestBadges();
 }
 
 void WydiosBadges::reload()
 {
-    // The badges stay shown until each new answer is there
-    std::unique_lock lock(this->mutex_);
-    this->fetchedAt_.clear();
+    this->requestBadges();
 }
 
 std::vector<std::shared_ptr<const Emote>> WydiosBadges::getBadges(
@@ -123,34 +109,19 @@ std::vector<std::shared_ptr<const Emote>> WydiosBadges::getBadges(
         return {};
     }
 
-    std::vector<std::shared_ptr<const Emote>> result;
-    bool needsRequest = false;
+    std::shared_lock lock(this->mutex_);
 
+    const auto found = this->users_.constFind(id);
+
+    if (found == this->users_.cend())
     {
-        std::shared_lock lock(this->mutex_);
-
-        const auto found = this->users_.constFind(id);
-        if (found != this->users_.cend())
-        {
-            result = found.value();
-        }
-
-        const auto fetched = this->fetchedAt_.constFind(id);
-        needsRequest = fetched == this->fetchedAt_.cend() ||
-                       QDateTime::currentMSecsSinceEpoch() - fetched.value() >=
-                           REFRESH_INTERVAL;
+        return {};
     }
 
-    if (needsRequest)
-    {
-        this->requestUserBadge(id);
-    }
-
-    return result;
+    return found.value();
 }
 
-bool WydiosBadges::applyPayload(const QString &userID,
-                                const QByteArray &payload)
+bool WydiosBadges::applyPayload(const QByteArray &payload)
 {
     if (payload.isEmpty() || payload.size() > MAX_PAYLOAD_SIZE)
     {
@@ -158,9 +129,11 @@ bool WydiosBadges::applyPayload(const QString &userID,
     }
 
     QJsonParseError parseError;
-    const auto document = QJsonDocument::fromJson(payload, &parseError);
+    const auto document = QJsonDocument::fromJson(
+        payload, &parseError);
 
-    if (parseError.error != QJsonParseError::NoError || !document.isObject())
+    if (parseError.error != QJsonParseError::NoError ||
+        !document.isObject())
     {
         return false;
     }
@@ -169,119 +142,104 @@ bool WydiosBadges::applyPayload(const QString &userID,
 
     if (root.value("error").toBool())
     {
-        const auto data = root.value("data").toObject();
-        const auto code = data.value("code").toString();
-
-        // A Twitch user without a Wydios account is a valid
-        // negative result. Cache it to avoid repeated requests.
-        if (code == QStringLiteral("USER_NOT_FOUND"))
-        {
-            std::unique_lock lock(this->mutex_);
-            this->users_.insert(userID, {});
-            this->fetchedAt_.insert(userID,
-                                    QDateTime::currentMSecsSinceEpoch());
-            return true;
-        }
-
         return false;
     }
 
     const auto data = root.value("data").toObject();
-    const auto user = data.value("user").toObject();
 
-    if (user.isEmpty())
+    if (!data.value("badges").isArray())
     {
         return false;
     }
 
-    std::vector<std::shared_ptr<const Emote>> badges;
+    const auto badgesArray = data.value("badges").toArray();
 
-    const auto badgeValue = user.value("badge");
+    QHash<QString, std::vector<std::shared_ptr<const Emote>>> users;
 
-    if (badgeValue.isObject())
+    for (const auto &badgeValue : badgesArray)
     {
-        const auto badge = makeBadge(badgeValue.toObject());
+        const auto badgeObject = badgeValue.toObject();
 
-        if (badge)
+        if (badgeObject.isEmpty())
         {
-            badges.push_back(badge);
+            continue;
         }
-    }
-    else if (!badgeValue.isNull() && !badgeValue.isUndefined())
-    {
-        return false;
+
+        const auto badge = makeBadge(badgeObject);
+
+        if (!badge)
+        {
+            qCWarning(chatterinoApp)
+                << "[Wydios] Invalid badge:"
+                << badgeObject.value("slug").toString();
+            continue;
+        }
+
+        const auto userValue = badgeObject.value("users");
+
+        if (!userValue.isArray())
+        {
+            continue;
+        }
+
+        const auto userArray = userValue.toArray();
+
+        for (const auto &userEntry : userArray)
+        {
+            const auto userID = userEntry.toString();
+
+            if (!validUserId(userID))
+            {
+                continue;
+            }
+
+            users[userID].push_back(badge);
+        }
     }
 
     {
         std::unique_lock lock(this->mutex_);
-
-        this->users_.insert(userID, std::move(badges));
-        this->fetchedAt_.insert(userID, QDateTime::currentMSecsSinceEpoch());
+        this->users_.swap(users);
     }
 
     return true;
 }
 
-void WydiosBadges::requestUserBadge(const QString &userID)
+void WydiosBadges::requestBadges()
 {
     {
         std::unique_lock lock(this->mutex_);
 
-        if (this->requestsInFlight_.contains(userID))
+        if (this->requestInFlight_)
         {
             return;
         }
 
-        this->requestsInFlight_.insert(userID);
+        this->requestInFlight_ = true;
     }
 
-    QUrl url(QString::fromLatin1(USER_URL));
-
-    QUrlQuery query;
-    query.addQueryItem(QStringLiteral("platform"), QStringLiteral("twitch"));
-    query.addQueryItem(QStringLiteral("platform_id"), userID);
-    url.setQuery(query);
-
-    NetworkRequest(url.toString())
+    NetworkRequest(url)
         .header("Accept", "application/json")
         .timeout(8000)
         .caller(this)
-        .onSuccess([this, userID](const NetworkResult &result) {
-            if (!this->applyPayload(userID, result.getData()))
+        .onSuccess([this](const NetworkResult &result) {
+            if (!this->applyPayload(result.getData()))
             {
                 qCWarning(chatterinoApp)
-                    << "[Wydios] Invalid user badge response for Twitch ID:"
-                    << userID;
+                    << "[Wydios] Invalid badge API response";
                 return;
             }
 
             this->badgesUpdated.invoke();
-            WindowManager::notifyBadgesUpdated(userID);
         })
-        .onError([this, userID](const NetworkResult &result) {
-            // Wydios answers users without an account with 404: no badge,
-            // asked again with the next refresh like any other user
-            if (result.status() == 404)
-            {
-                std::unique_lock lock(this->mutex_);
-                this->users_.insert(userID, {});
-                this->fetchedAt_.insert(userID,
-                                        QDateTime::currentMSecsSinceEpoch());
-                return;
-            }
-
+        .onError([](const NetworkResult &result) {
             qCWarning(chatterinoApp)
-                << "[Wydios] User badge request failed for Twitch ID:" << userID
+                << "[Wydios] Badge request failed:"
                 << result.formatError();
-            // Not again with every message, only after a while
-            std::unique_lock lock(this->mutex_);
-            this->fetchedAt_.insert(
-                userID, QDateTime::currentMSecsSinceEpoch() - REFRESH_INTERVAL +
-                            RETRY_AFTER_ERROR);
         })
-        .finally([this, userID] {
+        .finally([this] {
             std::unique_lock lock(this->mutex_);
-            this->requestsInFlight_.remove(userID);
+            this->requestInFlight_ = false;
         })
         .execute();
 }
