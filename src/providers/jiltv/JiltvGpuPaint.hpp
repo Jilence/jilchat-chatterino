@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <QGradient>
 #include <QHash>
 #include <QImage>
 #include <QPixmap>
