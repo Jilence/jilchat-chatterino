@@ -131,6 +131,14 @@ AboutPage::AboutPage()
             addLicense(form.getElement(), "miniaudio",
                        "https://github.com/mackron/miniaudio",
                        ":/licenses/miniaudio.txt");
+            addLicense(form.getElement(),
+                       "jiltv-core (Powered by jiltv-core from JilTV)",
+                       "https://jiltv.app", ":/licenses/jiltv-core.txt");
+#ifdef CHATTERINO_WGPU_CHAT
+            addLicense(form.getElement(),
+                       "jiltv-render (Powered by jiltv-render from JilTV)",
+                       "https://jiltv.app", ":/licenses/jiltv-render.txt");
+#endif
 #ifdef CHATTERINO_HAVE_PLUGINS
             addLicense(form.getElement(), "lua", "https://lua.org",
                        ":/licenses/lua.txt");

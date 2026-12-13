@@ -124,6 +124,8 @@ using ImagePtr = std::shared_ptr<Image>;
 class Image : public std::enable_shared_from_this<Image>
 {
 public:
+    enum class Source { Other, Jiltv };
+
     static constexpr int maxBytesRam = 20 * 1024 * 1024;
 
     ~Image();
@@ -135,11 +137,17 @@ public:
     Image &operator=(Image &&) = delete;
 
     static ImagePtr fromUrl(const Url &url, qreal scale = 1,
-                            QSize expectedSize = {});
+                            QSize expectedSize = {}, Source source = Source::Other);
     static ImagePtr fromResourcePixmap(const QPixmap &pixmap, qreal scale = 1);
     static ImagePtr getEmpty();
 
-    static ImagePtr fromAutoscaledUrl(const Url &url, uint16_t autoScale);
+    static ImagePtr fromAutoscaledUrl(const Url &url, uint16_t autoScale,
+                                      Source source = Source::Other);
+
+    Source source() const
+    {
+        return this->source_;
+    }
 
     const Url &url() const;
     bool loaded() const;
@@ -159,7 +167,7 @@ public:
 
 private:
     Image();
-    Image(const Url &url, qreal scale, QSize expectedSize);
+    Image(const Url &url, qreal scale, QSize expectedSize, Source source);
     Image(qreal scale);
 
     void setPixmap(const QPixmap &pixmap);
@@ -167,6 +175,7 @@ private:
     void expireFrames();
 
     const Url url_{};
+    const Source source_ = Source::Other;
     qreal scale_{1};
     /// @brief The expected size of this image once its loaded.
     ///

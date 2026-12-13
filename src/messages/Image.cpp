@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 #include "messages/Image.hpp"
+#include "providers/jiltv/JiltvAssetLoader.hpp"
+#include "providers/jiltv/JiltvTexture.hpp"
 
 #include "Application.hpp"
 #include "common/Common.hpp"
@@ -218,6 +220,7 @@ struct DecodeParams {
     QSize readerScaledSize;
     /// Every frame is scaled to this size (smoothly) after it's read
     std::optional<QSize> rescale;
+    bool jiltv = false;
 };
 
 /// Reads the frames of an image one by one. Only used by one thread at a
@@ -264,7 +267,8 @@ public:
         while (decoder->next_ < consumed && !decoder->atEnd())
         {
             QImage skipped;
-            std::ignore = decoder->reader_.read(&skipped);
+            int delay = 0;
+            std::ignore = decoder->read(&skipped, &delay);
             ++decoder->next_;
         }
         return decoder;
@@ -304,12 +308,12 @@ public:
         {
             ++this->next_;
             QImage image;
-            if (!this->reader_.read(&image) || image.isNull())
+            int delay = 0;
+            if (!this->read(&image, &delay) || image.isNull())
             {
                 continue;
             }
-            const int duration =
-                normalizeFrameDuration(this->reader_.nextImageDelay());
+            const int duration = normalizeFrameDuration(delay);
             if (params.rescale)
             {
                 assert(!isGuiThread());
@@ -345,6 +349,16 @@ public:
     }
 
 private:
+    bool read(QImage *image, int *delay)
+    {
+        if (!this->reader_.read(image))
+        {
+            return false;
+        }
+        *delay = this->reader_.nextImageDelay();
+        return true;
+    }
+
     // declaration order matters: the reader reads from the buffer, which
     // reads from data_
     QByteArray data_;
@@ -382,9 +396,15 @@ struct AnimationStream : std::enable_shared_from_this<AnimationStream> {
         , params(std::move(params_))
     {
         this->appendFrames(std::move(initialFrames), false);
+        if (this->params.jiltv)
+            DebugCount::increase(DebugObject::JiltvAnimationEncodedBytes, this->encoded.size());
     }
 
-    ~AnimationStream() = default;
+    ~AnimationStream()
+    {
+        if (this->params.jiltv)
+            DebugCount::decrease(DebugObject::JiltvAnimationEncodedBytes, this->encoded.size());
+    }
     AnimationStream(const AnimationStream &) = delete;
     AnimationStream &operator=(const AnimationStream &) = delete;
     AnimationStream(AnimationStream &&) = delete;
@@ -441,6 +461,7 @@ struct AnimationStream : std::enable_shared_from_this<AnimationStream> {
                     // the last decoded frame instead of skipping frames.
                     elapsed = decodedEnd - 1;
                     this->start = now - elapsed;
+                    DebugCount::increase(DebugObject::AnimationFramesHeld);
                 }
                 position = elapsed;
                 if (!this->decoding &&
@@ -533,6 +554,8 @@ void pruneLiveDecoders()
         auto stream = weak.lock();
         return !stream || (!stream->decoder && !stream->decoding);
     });
+    DebugCount::set(DebugObject::AnimationLiveDecoders,
+                    static_cast<int64_t>(liveDecoders().size()));
 }
 
 void trackLiveDecoder(const std::shared_ptr<AnimationStream> &stream)
@@ -577,13 +600,19 @@ void trackLiveDecoder(const std::shared_ptr<AnimationStream> &stream)
 void runDecodeBatch(const std::weak_ptr<AnimationStream> &weak,
                     std::shared_ptr<FrameDecoder> decoder,
                     const QByteArray &encoded, const DecodeParams &params,
-                    int consumed)
+                    int consumed, std::chrono::steady_clock::time_point queued)
 {
     if (isAppAboutToQuit() || weak.expired())
     {
         // the image was unloaded, nobody needs these frames
         return;
     }
+    const auto started = std::chrono::steady_clock::now();
+    DebugCount::increase(DebugObject::ImageDecodeJobs);
+    DebugCount::increase(
+        DebugObject::ImageDecodeQueueUs,
+        std::chrono::duration_cast<std::chrono::microseconds>(started - queued)
+            .count());
 
     if (!decoder)
     {
@@ -604,6 +633,12 @@ void runDecodeBatch(const std::weak_ptr<AnimationStream> &weak,
         // free the codec here, not on the GUI thread
         decoder.reset();
     }
+    DebugCount::increase(DebugObject::ImageFramesDecoded, frames.size());
+    DebugCount::increase(
+        DebugObject::ImageDecodeUs,
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - started)
+            .count());
 
     if (isAppAboutToQuit())
     {
@@ -636,9 +671,10 @@ void AnimationStream::requestMore()
     pool->start(
         [weak = this->weak_from_this(), decoder = std::move(this->decoder),
          encoded = this->encoded, params = this->params,
-         consumed = this->consumed]() mutable {
+         consumed = this->consumed,
+         queued = std::chrono::steady_clock::now()]() mutable {
             runDecodeBatch(weak, std::move(decoder), encoded, params,
-                           consumed);
+                           consumed, queued);
         },
         DECODE_PRIORITY_PLAYBACK);
 }
@@ -656,6 +692,8 @@ void AnimationStream::onDecoded(QList<Frame> more,
     {
         this->complete = true;
         this->decoder.reset();
+        if (this->params.jiltv)
+            DebugCount::decrease(DebugObject::JiltvAnimationEncodedBytes, this->encoded.size());
         this->encoded = {};
         // the loop length is known now
         this->cachedPosition = ~uint64_t{0};
@@ -1051,6 +1089,11 @@ struct ImageLoader {
         QSize expectedSize;
         bool useExpectedSizeForRead = false;
         std::optional<uint16_t> autoScale;
+        bool jiltv = false;
+        /// When the image was asked to load (diagnostics)
+        std::chrono::steady_clock::time_point requested;
+        /// When the data was handed to the decode pool (diagnostics)
+        std::chrono::steady_clock::time_point queued;
     };
 
     static Request makeRequest(const Image &image)
@@ -1061,6 +1104,8 @@ struct ImageLoader {
             .expectedSize = image.expectedSize_,
             .useExpectedSizeForRead = image.useExpectedSizeForRead_,
             .autoScale = image.autoScale_,
+            .jiltv = image.source_ == Image::Source::Jiltv,
+            .requested = std::chrono::steady_clock::now(),
         };
     }
 
@@ -1072,6 +1117,7 @@ struct ImageLoader {
         {
             return;
         }
+        request.queued = std::chrono::steady_clock::now();
         pool->start(
             [request = std::move(request), data = std::move(data)]() mutable {
                 decode(request, std::move(data));
@@ -1086,6 +1132,35 @@ struct ImageLoader {
             // unloaded before it got its turn
             return;
         }
+        const auto started = std::chrono::steady_clock::now();
+        DebugCount::increase(DebugObject::ImageDecodeJobs);
+        if (request.queued.time_since_epoch().count() != 0)
+        {
+            DebugCount::increase(
+                DebugObject::ImageDecodeQueueUs,
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    started - request.queued)
+                    .count());
+        }
+        struct Done {
+            const Request &request;
+            std::chrono::steady_clock::time_point started;
+            ~Done()
+            {
+                const auto now = std::chrono::steady_clock::now();
+                DebugCount::increase(
+                    DebugObject::ImageDecodeUs,
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        now - this->started)
+                        .count());
+                DebugCount::increase(DebugObject::ImageFirstFrames);
+                DebugCount::increase(
+                    DebugObject::ImageFirstFrameUs,
+                    std::chrono::duration_cast<std::chrono::microseconds>(
+                        now - this->request.requested)
+                        .count());
+            }
+        } done{request, started};
 
         auto decoder = std::make_shared<FrameDecoder>(data);
         auto &reader = decoder->reader();
@@ -1146,6 +1221,7 @@ struct ImageLoader {
             .url = request.url,
             .readerScaledSize = reader.scaledSize(),
             .rescale = makeConditionedOptional(needsLimit, limitedSize),
+            .jiltv = request.jiltv,
         };
 
         if (decoder->imageCount() == 1)
@@ -1301,7 +1377,7 @@ Image::~Image()
     ImageExpirationPool::instance().removeImagePtr(this);
 #endif
 
-    if (this->empty_ && !this->frames_)
+    if (!this->frames_)
     {
         return;
     }
@@ -1323,19 +1399,21 @@ Image::~Image()
     }
 }
 
-ImagePtr Image::fromUrl(const Url &url, qreal scale, QSize expectedSize)
+ImagePtr Image::fromUrl(const Url &url, qreal scale, QSize expectedSize, Source source)
 {
     struct CacheKey {
         Url url;
         qreal scale;
         QSize expectedSize;
         bool useExpectedSizeForRead;
+        Source source;
 
         bool operator==(const CacheKey &other) const
         {
             return this->url == other.url && this->scale == other.scale &&
                    this->expectedSize == other.expectedSize &&
-                   this->useExpectedSizeForRead == other.useExpectedSizeForRead;
+                   this->useExpectedSizeForRead == other.useExpectedSizeForRead &&
+                   this->source == other.source;
         }
     };
 
@@ -1347,6 +1425,7 @@ ImagePtr Image::fromUrl(const Url &url, qreal scale, QSize expectedSize)
             boost::hash_combine(seed, key.expectedSize.width());
             boost::hash_combine(seed, key.expectedSize.height());
             boost::hash_combine(seed, key.useExpectedSizeForRead);
+            boost::hash_combine(seed, static_cast<int>(key.source));
             return seed;
         }
     };
@@ -1361,6 +1440,7 @@ ImagePtr Image::fromUrl(const Url &url, qreal scale, QSize expectedSize)
         .expectedSize =
             expectedSize.isValid() ? expectedSize : (QSize(16, 16) * scale),
         .useExpectedSizeForRead = expectedSize.isValid(),
+        .source = source,
     };
 
     std::lock_guard<std::mutex> lock(mutex);
@@ -1369,15 +1449,15 @@ ImagePtr Image::fromUrl(const Url &url, qreal scale, QSize expectedSize)
 
     if (!shared)
     {
-        cache[key] = shared = ImagePtr(new Image(url, scale, expectedSize));
+        cache[key] = shared = ImagePtr(new Image(url, scale, expectedSize, source));
     }
 
     return shared;
 }
 
-ImagePtr Image::fromAutoscaledUrl(const Url &url, uint16_t autoScale)
+ImagePtr Image::fromAutoscaledUrl(const Url &url, uint16_t autoScale, Source source)
 {
-    auto shared = Image::fromUrl(url, 1.0, {autoScale, autoScale});
+    auto shared = Image::fromUrl(url, 1.0, {autoScale, autoScale}, source);
     shared->autoScale_ = autoScale;
 
     return shared;
@@ -1430,14 +1510,16 @@ Image::Image()
 {
 }
 
-Image::Image(const Url &url, qreal scale, QSize expectedSize)
+Image::Image(const Url &url, qreal scale, QSize expectedSize, Source source)
     : url_(url)
+    , source_(source)
     , scale_(scale)
     , expectedSize_(expectedSize.isValid() ? expectedSize
                                            : (QSize(16, 16) * scale))
     , useExpectedSizeForRead_(expectedSize.isValid())
     , shouldLoad_(true)
-    , frames_(std::make_unique<detail::Frames>())
+    // frame stores are created when the image is installed: most catalog
+    // emotes are never shown
 {
 }
 
@@ -1473,7 +1555,7 @@ bool Image::loaded() const
 {
     assertInGuiThread();
 
-    return this->frames_->current().has_value();
+    return this->frames_ && this->frames_->current().has_value();
 }
 
 std::optional<QPixmap> Image::pixmapOrLoad() const
@@ -1484,7 +1566,12 @@ std::optional<QPixmap> Image::pixmapOrLoad() const
 
     this->load();
 
-    return this->frames_->current();
+    auto pixmap = this->frames_ ? this->frames_->current() : std::nullopt;
+    if (this->source_ == Source::Jiltv && pixmap)
+    {
+        jiltv::markTexture(*pixmap);
+    }
+    return pixmap;
 }
 
 void Image::load() const
@@ -1516,7 +1603,7 @@ bool Image::animated() const
 {
     assertInGuiThread();
 
-    return this->frames_->animated();
+    return this->frames_ && this->frames_->animated();
 }
 
 void Image::setFrameCacheLifetime(std::chrono::milliseconds lifetime)
@@ -1531,7 +1618,7 @@ int Image::width() const
 
     if (!this->frames_)
     {
-        return 0;
+        return static_cast<int>(this->expectedSize_.width() * this->scale_);
     }
 
     if (auto size = this->frames_->frameSize())
@@ -1548,7 +1635,7 @@ int Image::height() const
 
     if (!this->frames_)
     {
-        return 0;
+        return static_cast<int>(this->expectedSize_.height() * this->scale_);
     }
 
     if (auto size = this->frames_->frameSize())
@@ -1565,7 +1652,7 @@ QSizeF Image::size() const
 
     if (!this->frames_)
     {
-        return {0, 0};
+        return this->expectedSize_.toSizeF() * this->scale_;
     }
 
     if (auto size = this->frames_->frameSize())
@@ -1627,6 +1714,32 @@ void Image::actuallyLoad()
             detail::ImageLoader::decode(request, std::move(data));
         });
     }
+    else if (this->source_ == Source::Jiltv)
+    {
+        jiltv::assetLoader().request({{
+            .url = request.url.string,
+            .complete = [request](jiltv::AssetResult result) {
+                if (result.ok())
+                {
+                    detail::ImageLoader::decodeAsync(request, std::move(result.data));
+                }
+                else if (result.retryable)
+                {
+                    runInGuiThread([weak = request.image] {
+                        if (auto image = weak.lock())
+                        {
+                            image->shouldLoad_ = true;
+                        }
+                    });
+                }
+                else
+                {
+                    detail::ImageLoader::setEmpty(request.image, false);
+                }
+            },
+            .wanted = [weak] { return !weak.expired() && !isAppAboutToQuit(); },
+        }});
+    }
     else
     {
         NetworkRequest(this->url().string)
@@ -1641,7 +1754,7 @@ void Image::actuallyLoad()
 void Image::expireFrames()
 {
     assertInGuiThread();
-    this->frames_->clear();
+    this->frames_.reset();
     this->shouldLoad_ = true;
 }
 
@@ -1735,7 +1848,7 @@ void ImageExpirationPool::freeOld()
     auto now = std::chrono::steady_clock::now();
     for (const auto &img : this->snapshotImages())
     {
-        if (img->frames_->empty())
+        if (!img->frames_ || img->frames_->empty())
         {
             continue;
         }
@@ -1826,14 +1939,14 @@ bool ImageExpirationPool::enforceBudget()
     int64_t totalBytes = 0;
     for (const auto &img : images)
     {
-        const auto bytes = img->frames_->memoryUsage();
+        const auto bytes = img->frames_ ? img->frames_->memoryUsage() : 0;
         totalBytes += bytes;
         entries.push_back({
             .bytes = bytes,
             .lastUsed = img->lastUsed_,
             // static images are small and may still be drawn in a message
             // buffer without being painted again, so leave them to freeOld()
-            .evictable = img->frames_->animated() &&
+            .evictable = img->frames_ && img->frames_->animated() &&
                          now - img->lastUsed_ >= IMAGE_POOL_ACTIVE_IMAGE_GRACE,
         });
     }
@@ -1936,7 +2049,7 @@ std::vector<ImageExpirationPool::ProviderUsage>
 
     for (const auto &img : this->snapshotImages())
     {
-        if (img->frames_->empty())
+        if (!img->frames_ || img->frames_->empty())
         {
             continue;
         }

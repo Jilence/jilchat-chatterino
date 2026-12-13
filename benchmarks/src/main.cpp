@@ -12,6 +12,9 @@
 #include <QtConcurrent>
 #include <QTemporaryDir>
 
+#include <cstdio>
+#include <cstdlib>
+
 using namespace chatterino;
 
 int main(int argc, char **argv)
@@ -45,5 +48,10 @@ int main(int argc, char **argv)
         QApplication::exit(0);
     });
 
-    return QApplication::exec();
+    auto ret = QApplication::exec();
+
+    // Static images outlive the QApplication and would touch it while being
+    // destroyed at exit. All results are written by now, so skip that.
+    std::fflush(nullptr);
+    std::_Exit(ret);
 }

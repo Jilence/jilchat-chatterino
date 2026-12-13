@@ -19,10 +19,13 @@ namespace {
 
 using namespace chatterino::literals;
 
-const QString API_URL_USER = u"https://7tv.io/v3/users/twitch/%1"_s;
-const QString API_URL_KICK_USER = u"https://7tv.io/v3/users/kick/%1"_s;
-const QString API_URL_EMOTE_SET = u"https://7tv.io/v3/emote-sets/%1"_s;
-const QString API_URL_PRESENCES = u"https://7tv.io/v3/users/%1/presences"_s;
+// CHATTERINO2_SEVENTV_API_URL points the client at a local server (benchmarks)
+const QString API_BASE =
+    qEnvironmentVariable("CHATTERINO2_SEVENTV_API_URL", u"https://7tv.io"_s);
+const QString API_URL_USER = API_BASE + u"/v3/users/twitch/%1"_s;
+const QString API_URL_KICK_USER = API_BASE + u"/v3/users/kick/%1"_s;
+const QString API_URL_EMOTE_SET = API_BASE + u"/v3/emote-sets/%1"_s;
+const QString API_URL_PRESENCES = API_BASE + u"/v3/users/%1/presences"_s;
 constexpr int CHANNEL_USER_TIMEOUT_MS = 30000;
 
 chatterino::NetworkRequest tuneSeventvRequest(

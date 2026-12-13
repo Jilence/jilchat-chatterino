@@ -12,6 +12,7 @@ set(benchmark_SOURCES
     src/RecentMessages.cpp
     src/MessageBuilding.cpp
     src/Filters.cpp
+    src/Baseline.cpp
     # Add your new file above this line!
     )
 
@@ -43,3 +44,22 @@ if (CHATTERINO_STATIC_QT_BUILD)
         Qt::QMinimalIntegrationPlugin
     )
 endif ()
+
+# Rust/C++ A/B benchmarks, separate so the baseline benchmark is unchanged
+add_executable(jiltv-core-benchmark src/JiltvCoreAB.cpp)
+target_link_libraries(jiltv-core-benchmark PRIVATE chatterino-lib benchmark::benchmark)
+target_include_directories(jiltv-core-benchmark PRIVATE
+    "${CMAKE_BINARY_DIR}/libcommuni-patched"
+    "${CMAKE_SOURCE_DIR}/cmake/libcommuni"
+    "${CMAKE_SOURCE_DIR}/jiltv-core/include")
+set_target_properties(jiltv-core-benchmark PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin")
+
+# Supplementary Phase 3 comparisons. The baseline target/workloads stay intact.
+add_executable(phase3-benchmark src/main.cpp src/Phase3.cpp
+    "${CMAKE_SOURCE_DIR}/tests/reference/phase2-jiltv/Phase2JiltvPaint.cpp")
+target_link_libraries(phase3-benchmark PRIVATE chatterino-lib chatterino-mocks benchmark::benchmark)
+set_target_properties(phase3-benchmark PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin")

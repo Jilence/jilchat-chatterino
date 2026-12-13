@@ -40,6 +40,7 @@ namespace chatterino {
 
 class Channel;
 class CanvasChatSurface;
+class WgpuChatSurface;
 using ChannelPtr = std::shared_ptr<Channel>;
 
 enum class MessagePlatform : uint8_t;
@@ -127,6 +128,11 @@ public:
 
     void queueUpdate();
     void queueUpdate(const QRect &area);
+    // hides QWidget::update: on the wgpu surface qt does not paint the
+    // covered view, so repaints go to the surface directly
+    void update();
+    void update(const QRect &area);
+    void update(const QRegion &area);
     Scrollbar &getScrollBar();
 
     QString getSelectedText();
@@ -447,6 +453,7 @@ private:
 #ifdef CHATTERINO_CANVAS_PAINTER
     CanvasChatSurface *canvasSurface_ = nullptr;
 #endif
+    WgpuChatSurface *wgpuSurface_ = nullptr;
     void drawMessages(QPainter &painter, const QRegion &area);
     /// Frees the buffers and layout elements of the messages that were on
     /// screen during the last paint

@@ -1,0 +1,33 @@
+[package]
+name = "jiltv-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "Apache-2.0"
+authors = ["JilTV <https://jiltv.app>"]
+description = "JilTV's native core: zero-copy IRC scanning and emote indexing for JilChat and other JilTV clients"
+homepage = "https://jiltv.app"
+publish = false
+
+[lib]
+name = "jiltv_core"
+# staticlib for the C++ applications, rlib for Rust tests and future Rust users
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# SIMD delimiter search with runtime CPU feature detection (SSE2 baseline,
+# AVX2 when the CPU has it); no other dependencies.
+memchr = { version = "2.7", default-features = false, features = ["std"] }
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+# A panic must never unwind into C++.
+panic = "abort"
+debug = "line-tables-only"
+
+# The maximum-performance build (tools/perf/build-windows.ps1 -Variant max).
+[profile.max]
+inherits = "release"
+lto = "fat"

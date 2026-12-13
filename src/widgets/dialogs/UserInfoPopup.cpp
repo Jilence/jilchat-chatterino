@@ -27,6 +27,7 @@
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/IvrApi.hpp"
 #include "providers/jiltv/Jiltv.hpp"
+#include "providers/jiltv/JiltvAssetLoader.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChatServer.hpp"
@@ -1543,17 +1544,20 @@ private:
         // Banners are at most 1.5 MB; anything far bigger isn't loaded
         constexpr qint64 maxBytes = qint64{4} * 1024 * 1024;
         QPointer<JiltvUsercardBanner> self(this);
-        NetworkRequest(QUrl(url))
-            .timeout(20000)
-            .onSuccess([self, url](const NetworkResult &result) {
-                if (!self || self->url_ != url ||
-                    result.getData().size() > maxBytes)
-                {
-                    return;
-                }
-                self->play(result.getData());
-            })
-            .execute();
+        jiltv::uncachedAssetLoader().request({{
+            .url = url,
+            .complete = [self, url](jiltv::AssetResult result) {
+                runInGuiThread([self, url, result = std::move(result)] {
+                    if (!result.ok() || !self || self->url_ != url ||
+                        result.data.size() > maxBytes)
+                    {
+                        return;
+                    }
+                    self->play(result.data);
+                });
+            },
+            .wanted = {},
+        }});
     }
 
     void play(const QByteArray &data)

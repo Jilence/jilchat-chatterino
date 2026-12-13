@@ -4,6 +4,8 @@
 
 #include "messages/layouts/MessageLayout.hpp"
 
+#include "messages/layouts/MessagePaintRecorder.hpp"
+
 #include "Application.hpp"
 #include "controllers/highlights/types/AutomodCaughtHighlight.hpp"
 #include "messages/layouts/MessageLayoutContainer.hpp"
@@ -375,19 +377,47 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
     }
     auto &container = *this->container_;
 
-    QPixmap *pixmap = this->ensureBuffer(ctx.painter, ctx.canvasWidth,
-                                         ctx.messageColors.hasTransparency);
-
-    if (!this->bufferValid_)
+    const auto dpr = ctx.painter.device()->devicePixelRatioF();
+    const QSize pixels(static_cast<int>(ctx.canvasWidth * dpr),
+                       static_cast<int>(this->height_ * dpr));
+    QSize bufferSize = pixels;
+    if (auto *recorder =
+            dynamic_cast<MessagePaintRecorder *>(ctx.painter.device()))
     {
-        if (ctx.messageColors.hasTransparency)
+        this->resetBuffer();
+        if (!this->bufferValid_ || !this->recording_ ||
+            !recorder->replay(this->recording_.get(), ctx.y))
         {
-            pixmap->fill(Qt::transparent);
+            const QRectF bounds(0, ctx.y, pixels.width() / dpr,
+                                pixels.height() / dpr);
+            this->recording_ = recorder->record(bounds, [&] {
+                ctx.painter.save();
+                // the raster buffer is blitted at a whole device pixel too
+                ctx.painter.translate(0, std::round(ctx.y * dpr) / dpr);
+                ctx.painter.setRenderHint(QPainter::SmoothPixmapTransform);
+                this->paintBufferContent(ctx.painter, pixels, dpr, ctx);
+                ctx.painter.restore();
+            });
         }
-        this->updateBuffer(pixmap, ctx);
     }
+    else
+    {
+        this->recording_.reset();
+        QPixmap *pixmap = this->ensureBuffer(ctx.painter, ctx.canvasWidth,
+                                             ctx.messageColors.hasTransparency);
 
-    ctx.painter.drawPixmap(QPoint{0, ctx.y}, *pixmap);
+        if (!this->bufferValid_)
+        {
+            if (ctx.messageColors.hasTransparency)
+            {
+                pixmap->fill(Qt::transparent);
+            }
+            this->updateBuffer(pixmap, ctx);
+        }
+
+        ctx.painter.drawPixmap(QPoint{0, ctx.y}, *pixmap);
+        bufferSize = pixmap->size();
+    }
 
     // The buffer is in device pixels. On a scaled screen its height is more
     // than the message takes up, and what is drawn below the message shows
@@ -416,7 +446,7 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
             QRect{
                 0,
                 ctx.y,
-                pixmap->width(),
+                bufferSize.width(),
                 messageHeight,
             },
             ctx.messageColors.disabled);
@@ -429,7 +459,7 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
             QRect{
                 0,
                 ctx.y,
-                pixmap->width(),
+                bufferSize.width(),
                 messageHeight,
             },
             ctx.messageColors.disabled);
@@ -464,7 +494,7 @@ MessagePaintResult MessageLayout::paint(const MessagePaintContext &ctx)
             QRectF{
                 0,
                 ctx.y + this->height_ - 1,
-                static_cast<qreal>(pixmap->width()),
+                static_cast<qreal>(bufferSize.width()),
                 1,
             },
             brush);
@@ -508,6 +538,15 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
 
     QPainter painter(buffer);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    this->paintBufferContent(painter, buffer->size(),
+                             buffer->devicePixelRatio(), ctx);
+}
+
+void MessageLayout::paintBufferContent(QPainter &painter, QSize pixels,
+                                       qreal dpr,
+                                       const MessagePaintContext &ctx)
+{
+    const QRect bufferRect(QPoint(), pixels);
 
     QColor backgroundColor = [&] {
         if (ctx.preferences.alternateMessages &&
@@ -615,19 +654,19 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         }
     }
 
-    painter.fillRect(buffer->rect(), backgroundColor);
+    painter.fillRect(bufferRect, backgroundColor);
 
     if (this->flags.has(MessageLayoutFlag::AutoModReviewSelected))
     {
         // the selected message of the AutoMod queue
         auto tint = ctx.messageColors.selection;
         tint.setAlpha(26);
-        painter.fillRect(buffer->rect(), tint);
+        painter.fillRect(bufferRect, tint);
 
         auto accent = ctx.messageColors.linkText;
         accent.setAlpha(205);
         painter.fillRect(
-            QRectF(0, 0, std::max(1.0, 2.0 * this->scale_), buffer->height()),
+            QRectF(0, 0, std::max(1.0, 2.0 * this->scale_), pixels.height()),
             accent);
     }
 
@@ -652,9 +691,9 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
     {
         float size = 16 * this->scale_;
         float right =
-            float(buffer->rect().right()) - (SCROLLBAR_PADDING * this->scale_);
+            float(bufferRect.right()) - (SCROLLBAR_PADDING * this->scale_);
         int left = int(right - size);
-        int top = int((float(buffer->height()) - size * this->scale_) / 2);
+        int top = int((float(pixels.height()) - size * this->scale_) / 2);
 
         painter.drawPixmap(QRect(left, top, int(size), int(size)),
                            clientDetectionIcon.value());
@@ -673,10 +712,9 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         const qreal reach =
             ((blurRadius * 3) + std::abs(ctx.messageShadowOffset.x()) + 4) *
             static_cast<qreal>(this->scale_);
-        const auto dpr = buffer->devicePixelRatio();
-        const auto shadowWidth = std::max(
+                const auto shadowWidth = std::max(
             1, std::min(
-                   buffer->width(),
+                   pixels.width(),
                    static_cast<int>(std::ceil(
                        (this->container_->getContentRight() + reach) * dpr))));
         const auto pixelRadius =
@@ -686,8 +724,8 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
         // content itself: it's drawn once, onto its own layer, and the layer
         // goes on the buffer afterwards.
         QImage source(
-            QSize(ctx.messageShadowEmotes ? buffer->width() : shadowWidth,
-                  buffer->height()),
+            QSize(ctx.messageShadowEmotes ? pixels.width() : shadowWidth,
+                  pixels.height()),
             QImage::Format_ARGB32_Premultiplied);
         source.setDevicePixelRatio(dpr);
         source.fill(Qt::transparent);
@@ -764,8 +802,8 @@ void MessageLayout::updateBuffer(QPixmap *buffer,
 #ifdef FOURTF
 
     painter.setPen(QColor(255, 0, 0));
-    painter.drawRect(buffer->rect().x(), buffer->rect().y(),
-                     buffer->rect().width() - 1, buffer->rect().height() - 1);
+    painter.drawRect(bufferRect.x(), bufferRect.y(),
+                     bufferRect.width() - 1, bufferRect.height() - 1);
 
     QTextOption option;
     option.setAlignment(Qt::AlignRight | Qt::AlignTop);
@@ -785,6 +823,7 @@ void MessageLayout::invalidateBuffer()
 void MessageLayout::deleteBuffer()
 {
     this->shadowCache_ = {};
+    this->recording_.reset();
     this->resetBuffer();
 }
 

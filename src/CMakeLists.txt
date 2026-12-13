@@ -18,6 +18,8 @@ set(SOURCE_FILES
 
         common/Args.cpp
         common/Args.hpp
+        providers/jiltv/JiltvAssetLoader.cpp
+        providers/jiltv/JiltvAssetLoader.hpp
         common/ChannelChatters.cpp
         common/ChannelChatters.hpp
         common/Channel.cpp
@@ -448,6 +450,7 @@ set(SOURCE_FILES
         messages/layouts/MessageLayoutContext.hpp
         messages/layouts/MessageLayoutElement.cpp
         messages/layouts/MessageLayoutElement.hpp
+        messages/layouts/MessagePaintRecorder.hpp
         messages/search/AuthorPredicate.cpp
         messages/search/AuthorPredicate.hpp
         messages/search/BadgePredicate.cpp
@@ -543,7 +546,11 @@ set(SOURCE_FILES
         providers/jiltv/Jiltv.cpp
         providers/jiltv/Jiltv.hpp
         providers/jiltv/JiltvAuth.cpp
+        providers/jiltv/JiltvEmoteIndex.cpp
+        providers/jiltv/JiltvEmoteIndex.hpp
         providers/jiltv/JiltvAuth.hpp
+        providers/jiltv/JiltvGpuPaint.cpp
+        providers/jiltv/JiltvGpuPaint.hpp
         providers/jiltv/JiltvPaint.cpp
         providers/jiltv/JiltvPaint.hpp
         providers/jiltv/JiltvStream.cpp
@@ -868,6 +875,8 @@ set(SOURCE_FILES
         util/CustomPlayer.hpp
         util/DebugCount.cpp
         util/DebugCount.hpp
+        util/PerfLog.cpp
+        util/PerfLog.hpp
         util/DisplayBadge.cpp
         util/DisplayBadge.hpp
         util/Expected.hpp
@@ -1341,10 +1350,41 @@ list(APPEND SOURCE_FILES ${RES_AUTOGEN_FILES})
 
 add_library(${LIBRARY_PROJECT} OBJECT ${SOURCE_FILES})
 
+if(TARGET jiltv::core)
+    target_link_libraries(${LIBRARY_PROJECT} PUBLIC jiltv::core)
+endif()
+
+if(TARGET jiltv::render AND CHATTERINO_ALLOW_PRIVATE_QT_API AND TARGET Qt6::GuiPrivate)
+    target_sources(${LIBRARY_PROJECT} PRIVATE
+        widgets/helper/WgpuChatSurface.cpp widgets/helper/WgpuChatSurface.hpp)
+    target_link_libraries(${LIBRARY_PROJECT} PUBLIC jiltv::render Qt6::GuiPrivate)
+    target_compile_definitions(${LIBRARY_PROJECT} PUBLIC CHATTERINO_WGPU_CHAT)
+endif()
+
+
 if(CHATTERINO_CANVAS_PAINTER)
     target_sources(${LIBRARY_PROJECT} PRIVATE widgets/helper/CanvasChatSurface.cpp widgets/helper/CanvasChatSurface.hpp)
     target_link_libraries(${LIBRARY_PROJECT} PUBLIC Qt6::CanvasPainter)
     target_compile_definitions(${LIBRARY_PROJECT} PUBLIC CHATTERINO_CANVAS_PAINTER)
+    if(CHATTERINO_ALLOW_PRIVATE_QT_API AND TARGET Qt6::GuiPrivate)
+        target_sources(${LIBRARY_PROJECT} PRIVATE
+            widgets/helper/JiltvTextureAtlas.cpp widgets/helper/JiltvTextureAtlas.hpp)
+        find_package(Qt6 COMPONENTS ShaderTools QUIET)
+        if(Qt6ShaderTools_FOUND)
+            target_sources(${LIBRARY_PROJECT} PRIVATE
+                widgets/helper/JiltvGpuDecorations.cpp widgets/helper/JiltvGpuDecorations.hpp)
+            qt_add_shaders(${LIBRARY_PROJECT} "jiltv_decoration_shaders"
+                PREFIX "/shaders"
+                BASE widgets/helper/shaders
+                GLSL "300es,330"
+                HLSL 50
+                MSL 12
+                FILES
+                    widgets/helper/shaders/jiltvdecoration.vert
+                    widgets/helper/shaders/jiltvdecoration.frag)
+            target_compile_definitions(${LIBRARY_PROJECT} PUBLIC CHATTERINO_JILTV_GPU_DECORATIONS)
+        endif()
+    endif()
 endif()
 
 
@@ -1775,6 +1815,10 @@ if (WIN32)
         )
     if (BUILD_APP)
         set_target_properties(${EXECUTABLE_PROJECT} PROPERTIES WIN32_EXECUTABLE TRUE)
+        if (CHATTERINO_SEGMENT_HEAP AND NOT CHATTERINO_MIMALLOC)
+            target_sources(${EXECUTABLE_PROJECT} PRIVATE
+                "${CMAKE_SOURCE_DIR}/resources/windows/segment-heap.manifest")
+        endif ()
     endif ()
 endif ()
 if (CHATTERINO_DEBUG_NATIVE_MESSAGES)

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "common/Aliases.hpp"
+#include "providers/jiltv/JiltvEmoteIndex.hpp"
 
 #include <QDateTime>
 #include <QJsonObject>
@@ -93,6 +94,10 @@ public:
     std::optional<EmotePtr> personalEmote(const QString &login,
                                           EmoteNameView name,
                                           const QString &channel = {});
+    /// The emotes a message of `login` can use, resolved once for the whole
+    /// message (looks unknown chatters up like personalEmote()).
+    JiltvEmoteScope emoteScope(const QString &login, const QString &roomId,
+                               const QString &channel);
     std::shared_ptr<const EmoteMap> channelEmotes(const QString &roomId) const;
     std::shared_ptr<const EmoteMap> globalEmotes() const;
     /// The name of a channel's active JilTV emote set, empty when unknown
@@ -148,6 +153,9 @@ public:
     std::vector<std::pair<QString, QString>> previews() const;
 
 private:
+    /// personal emote map of `login` in `channel`; schedules a lookup when stale
+    std::shared_ptr<const EmoteMap> usePersonalEmotes(const QString &login,
+                                                      const QString &channel);
     Jiltv();
     ~Jiltv();
 

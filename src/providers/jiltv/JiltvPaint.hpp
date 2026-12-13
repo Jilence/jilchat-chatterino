@@ -30,6 +30,8 @@ struct Rgba {
     double g = 0;
     double b = 0;
     double a = 1;
+
+    bool operator==(const Rgba &) const = default;
 };
 
 enum class Space : std::uint8_t { Oklch, Oklab, Srgb };
@@ -38,6 +40,8 @@ enum class Repeat : std::uint8_t { None, Repeat, Mirror };
 struct Stop {
     Rgba color;
     double pos = 0;
+
+    bool operator==(const Stop &) const = default;
 };
 
 struct Layer {
@@ -218,6 +222,10 @@ public:
         return this->layers(text, font, userColor, textSize, scale, dpr, false,
                             room);
     }
+    std::optional<NametagLayers> getGpuNametagLayers(
+        const QString &text, const QFont &font, QColor userColor,
+        QSizeF textSize, float scale, float dpr,
+        QMarginsF margins) const override;
     QString sourceName() const override;
 
     /// The paint's plain color, for places that can only show one.
@@ -250,6 +258,14 @@ private:
                       double cssPx) const;
     QImage renderLayer(const jiltv::Layer &l, const jiltv::Doc &doc, QSize px,
                        double cssPx) const;
+    struct LayerFill {
+        std::optional<QColor> color;
+        std::optional<QBrush> brush;
+    };
+    LayerFill gradientFill(const jiltv::Layer &l, const jiltv::Doc &doc,
+                           QSize px) const;
+    // gpu path: only layer geometry/opacity animate; no filters, textures, tiles
+    bool gpuEligible_ = false;
     /// The name's picture at this moment as glow and letters. Every frame
     /// of the loop is drawn once and then kept, so a running animation only
     /// looks its pictures up.
@@ -269,6 +285,19 @@ private:
     /// Ids of the layers whose picture changes during the loop: animated by
     /// a track or a shader.
     std::unordered_set<QString> movingLayers_;
+    struct GradientTable {
+        std::vector<jiltv::Stop> inputs;
+        jiltv::Space space;
+        jiltv::Repeat repeat;
+        bool longerHue;
+        double scale;
+        double offset;
+        QGradientStops stops;
+    };
+    /// One table per definition, shared by every name. Exact input equality
+    /// also permits animated transforms/opacity without recalculating colors.
+    /// Color/stop changes replace the table; frame history is never retained.
+    mutable std::unordered_map<const jiltv::Layer *, GradientTable> gradientStops_;
     /// Tells this paint's pictures apart from those of other paints (and of
     /// an earlier paint with the same id) in the shared cache.
     QString cacheId_;

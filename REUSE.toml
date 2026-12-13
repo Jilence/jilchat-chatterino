@@ -24,3 +24,15 @@ SPDX-PackageDownloadLocation = "https://chatterino.com/"
 # ]
 # SPDX-FileCopyrightText = "Contributors to Chatterino <https://chatterino.com>"
 # SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+# jiltv-core: JilTV's Rust core, Apache-2.0 with attribution (jiltv-core/NOTICE)
+path = "jiltv-core/**"
+SPDX-FileCopyrightText = "2026 JilTV <https://jiltv.app>"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+# jiltv-render: JilTV's GPU chat renderer, Apache-2.0 with attribution (jiltv-render/NOTICE)
+path = "jiltv-render/**"
+SPDX-FileCopyrightText = "2026 JilTV <https://jiltv.app>"
+SPDX-License-Identifier = "Apache-2.0"

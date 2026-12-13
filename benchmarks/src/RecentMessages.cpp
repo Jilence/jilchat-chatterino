@@ -6,6 +6,7 @@
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/highlights/HighlightController.hpp"
 #include "messages/Emote.hpp"
+#include "MessageBuilding.hpp"
 #include "mocks/BaseApplication.hpp"
 #include "mocks/DisabledStreamerMode.hpp"
 #include "mocks/EmoteController.hpp"
@@ -22,6 +23,7 @@
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvEmotes.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
+#include "providers/twitch/PubSubManager.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Resources.hpp"
@@ -39,117 +41,7 @@ using namespace literals;
 
 namespace {
 
-class MockApplication : public mock::BaseApplication
-{
-public:
-    MockApplication()
-        : highlights(this->settings, &this->accounts)
-    {
-    }
-
-    EmoteController *getEmotes() override
-    {
-        return &this->emotes;
-    }
-
-    IUserDataController *getUserData() override
-    {
-        return &this->userData;
-    }
-
-    AccountController *getAccounts() override
-    {
-        return &this->accounts;
-    }
-
-    ITwitchIrcServer *getTwitch() override
-    {
-        return &this->twitch;
-    }
-
-    ChatterinoBadges *getChatterinoBadges() override
-    {
-        return &this->chatterinoBadges;
-    }
-
-    FfzBadges *getFfzBadges() override
-    {
-        return &this->ffzBadges;
-    }
-
-    BttvBadges *getBttvBadges() override
-    {
-        return &this->bttvBadges;
-    }
-
-    SeventvBadges *getSeventvBadges() override
-    {
-        return &this->seventvBadges;
-    }
-
-    HighlightController *getHighlights() override
-    {
-        return &this->highlights;
-    }
-
-    TwitchBadges *getTwitchBadges() override
-    {
-        return &this->twitchBadges;
-    }
-
-    BttvEmotes *getBttvEmotes() override
-    {
-        return &this->bttvEmotes;
-    }
-
-    FfzEmotes *getFfzEmotes() override
-    {
-        return &this->ffzEmotes;
-    }
-
-    SeventvEmotes *getSeventvEmotes() override
-    {
-        return &this->seventvEmotes;
-    }
-
-    IStreamerMode *getStreamerMode() override
-    {
-        return &this->streamerMode;
-    }
-
-    ILinkResolver *getLinkResolver() override
-    {
-        return &this->linkResolver;
-    }
-
-    ILogging *getChatLogger() override
-    {
-        return &this->logging;
-    }
-
-    SeventvPersonalEmotes *getSeventvPersonalEmotes() override
-    {
-        return &this->seventvPersonalEmotes;
-    }
-
-    mock::EmptyLogging logging;
-    AccountController accounts;
-    mock::EmoteController emotes;
-    mock::UserDataController userData;
-    mock::MockTwitchIrcServer twitch;
-    mock::EmptyLinkResolver linkResolver;
-    ChatterinoBadges chatterinoBadges;
-    FfzBadges ffzBadges;
-    BttvBadges bttvBadges;
-    SeventvBadges seventvBadges;
-    HighlightController highlights;
-    TwitchBadges twitchBadges;
-    BttvEmotes bttvEmotes;
-    FfzEmotes ffzEmotes;
-    SeventvEmotes seventvEmotes;
-    DisabledStreamerMode streamerMode;
-    SeventvPersonalEmotes seventvPersonalEmotes;
-};
+using MockApplication = bench::MockMessageApplication;
 
 std::optional<QJsonDocument> tryReadJsonFile(const QString &path)
 {

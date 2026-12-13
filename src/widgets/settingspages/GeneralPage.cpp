@@ -210,6 +210,13 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         [](auto args) {
             return fuzzyToFloat(args.value, 1.f);
         });
+    SettingWidget::checkbox("Use GPU chat renderer (requires restart)",
+                            s.useGpuChatRenderer)
+        ->setTooltip(
+            "Draws chat messages on the GPU (jiltv-render). Falls back to the "
+            "CPU renderer automatically if the GPU is not supported. Turn "
+            "off if you see rendering problems.")
+        ->addTo(layout);
     SettingWidget::checkbox("Use legacy scaling (requires restart)",
                             s.useLegacyScaling)
         ->setTooltip(

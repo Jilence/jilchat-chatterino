@@ -1,0 +1,7 @@
+{
+  "description": "Frozen Phase 2 raster renderer before Phase 3 decoration changes; only class/namespace/include renamed. Image Source tagging was added before freezing, without changing rendering.",
+  "sha256": {
+    "src\\providers\\jiltv\\JiltvPaint.hpp": "88ad01a60910d8999866d2037225d2b3bc5a1cb65a6477f2a235f959436362a9",
+    "src\\providers\\jiltv\\JiltvPaint.cpp": "d5a7c62793518420f7541bfa8c6d1961562fe10a7144a27b38d072ff5dc320ad"
+  }
+}

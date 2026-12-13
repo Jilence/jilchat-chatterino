@@ -4,7 +4,6 @@
 
 #include "util/DebugCount.hpp"
 
-#include "common/UniqueAccess.hpp"
 #include "messages/Image.hpp"
 #include "util/QMagicEnum.hpp"
 
@@ -14,17 +13,24 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <numeric>
 
 namespace {
 
 using namespace chatterino;
 
-struct Count {
-    int64_t value = 0;
-};
+// Counters are bumped for every message, element and layout element that is
+// created or destroyed, on the GUI thread and on worker threads. A global
+// mutex there (as before) costs a lock per object; relaxed atomics are enough
+// for counters that are only read for display and diagnostics.
+std::array<std::atomic<int64_t>, static_cast<size_t>(DebugObject::Count)>
+    COUNTS{};
 
-UniqueAccess<std::array<Count, static_cast<size_t>(DebugObject::Count)>> COUNTS;
+std::atomic<int64_t> &counter(DebugObject target)
+{
+    return COUNTS.at(static_cast<size_t>(target));
+}
 
 constexpr bool isBytes(DebugObject target)
 {
@@ -36,6 +42,11 @@ constexpr bool isBytes(DebugObject target)
         case DebugObject::BytesImageCurrent:
         case DebugObject::BytesImageLoaded:
         case DebugObject::BytesImageUnloaded:
+        case DebugObject::CanvasTextureUploadBytes:
+        case DebugObject::CanvasTextureBytes:
+        case DebugObject::JiltvAtlasBytes:
+        case DebugObject::JiltvAtlasUploadBytes:
+        case DebugObject::JiltvAnimationEncodedBytes:
             return true;
     }
 }
@@ -46,33 +57,22 @@ namespace chatterino {
 
 int64_t DebugCount::get(DebugObject target)
 {
-    auto counts = COUNTS.access();
-
-    return counts->at(static_cast<size_t>(target)).value;
+    return counter(target).load(std::memory_order_relaxed);
 }
 
 void DebugCount::set(DebugObject target, int64_t amount)
 {
-    auto counts = COUNTS.access();
-
-    auto &it = counts->at(static_cast<size_t>(target));
-    it.value = amount;
+    counter(target).store(amount, std::memory_order_relaxed);
 }
 
 void DebugCount::increase(DebugObject target, int64_t amount)
 {
-    auto counts = COUNTS.access();
-
-    auto &it = counts->at(static_cast<size_t>(target));
-    it.value += amount;
+    counter(target).fetch_add(amount, std::memory_order_relaxed);
 }
 
 void DebugCount::decrease(DebugObject target, int64_t amount)
 {
-    auto counts = COUNTS.access();
-
-    auto &it = counts->at(static_cast<size_t>(target));
-    it.value -= amount;
+    counter(target).fetch_sub(amount, std::memory_order_relaxed);
 }
 
 QString DebugCount::getDebugText()
@@ -81,22 +81,19 @@ QString DebugCount::getDebugText()
 
     QString text;
     {
-        auto counts = COUNTS.access();
-
         for (size_t key = 0; key < static_cast<size_t>(DebugObject::Count);
              key++)
         {
-            auto &count = counts->at(key);
+            const auto value = COUNTS.at(key).load(std::memory_order_relaxed);
 
             QString formatted;
             if (isBytes(static_cast<DebugObject>(key)))
             {
-                formatted = locale.formattedDataSize(count.value);
+                formatted = locale.formattedDataSize(value);
             }
             else
             {
-                formatted =
-                    locale.toString(static_cast<qlonglong>(count.value));
+                formatted = locale.toString(static_cast<qlonglong>(value));
             }
 
             text += qmagicenum::enumName(static_cast<DebugObject>(key)) % ": " %
