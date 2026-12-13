@@ -4,6 +4,7 @@
 
 #include "messages/layouts/MessageLayoutElement.hpp"
 
+#include "providers/jiltv/JiltvGpuPaint.hpp"
 #include "Application.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "messages/Emote.hpp"
@@ -1882,9 +1883,22 @@ QRegion TextLayoutElement::paintAnimated(QPainter &painter, const qreal yOffset,
     const auto margins = paint->overflowMargins(this->scale_);
     // Glow and letters apart where the paint offers it: the glow keeps its
     // picture (and on the GPU its texture) while the letters move.
-    const auto layers = paint->getNametagLayers(
-        this->getText(), font, this->color_, this->getRect().size(),
-        this->scale_, this->dpr_, margins);
+    std::optional<NametagLayers> layers;
+    if (const auto *gpu =
+            dynamic_cast<const jiltv::GpuDecorationDevice *>(painter.device());
+        gpu != nullptr && gpu->acceptsGpuDecorations() &&
+        (shadow == nullptr || shadow->opacity <= 0))
+    {
+        layers = paint->getGpuNametagLayers(
+            this->getText(), font, this->color_, this->getRect().size(),
+            this->scale_, this->dpr_, margins);
+    }
+    if (!layers)
+    {
+        layers = paint->getNametagLayers(
+            this->getText(), font, this->color_, this->getRect().size(),
+            this->scale_, this->dpr_, margins);
+    }
     QPixmap paintPixmap;
     if (!layers)
     {

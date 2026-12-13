@@ -113,9 +113,9 @@ EmoteMap parseEmotes(const QJsonArray &emotes, const QString &cdn,
             .name = EmoteName{name},
             .images =
                 ImageSet{
-                    Image::fromUrl(url(1), 1, base),
-                    Image::fromUrl(url(2), 0.5, base * 2),
-                    Image::fromUrl(url(4), 0.25, base * 4),
+                    Image::fromUrl(url(1), 1, base, Image::Source::Jiltv),
+                    Image::fromUrl(url(2), 0.5, base * 2, Image::Source::Jiltv),
+                    Image::fromUrl(url(4), 0.25, base * 4, Image::Source::Jiltv),
                 },
             .tooltip = Tooltip{tooltip},
             .homePage = Url{WEB_URL + QStringLiteral("/emotes/") + id},
@@ -305,9 +305,9 @@ EmotePtr makeBadge(const QJsonObject &b, const QString &cdn,
         .name = EmoteName{QStringLiteral("jiltv:") + id},
         .images =
             ImageSet{
-                Image::fromAutoscaledUrl(url, 18),
-                Image::fromUrl(url, 0.5, base * 2),
-                Image::fromUrl(url, 0.25, base * 4),
+                Image::fromAutoscaledUrl(url, 18, Image::Source::Jiltv),
+                Image::fromUrl(url, 0.5, base * 2, Image::Source::Jiltv),
+                Image::fromUrl(url, 0.25, base * 4, Image::Source::Jiltv),
             },
         .tooltip = Tooltip{tooltip},
         .homePage = Url{WEB_URL},
@@ -790,7 +790,8 @@ ImagePtr Jiltv::frameImage(const QString &url)
 {
     constexpr int frameDecodeSize = 160;
     return Image::fromUrl(Url{url}, 1.0,
-                          QSize(frameDecodeSize, frameDecodeSize));
+                          QSize(frameDecodeSize, frameDecodeSize),
+                          Image::Source::Jiltv);
 }
 
 ImagePtr Jiltv::frameById(const QString &id) const
@@ -1235,10 +1236,32 @@ std::optional<EmotePtr> Jiltv::personalEmote(const QString &login,
                                              EmoteNameView name,
                                              const QString &channel)
 {
+    const auto emotes = this->usePersonalEmotes(login, channel);
+    if (!emotes)
+    {
+        return std::nullopt;
+    }
+    const auto it = emotes->find(name);
+    return it == emotes->end() ? std::nullopt : std::optional(it->second);
+}
+
+JiltvEmoteScope Jiltv::emoteScope(const QString &login, const QString &roomId,
+                                  const QString &channel)
+{
+    return {
+        .personal = JiltvEmoteLookup::of(this->usePersonalEmotes(login, channel)),
+        .channel = JiltvEmoteLookup::of(this->channelEmotes(roomId)),
+        .global = JiltvEmoteLookup::of(this->globalEmotes()),
+    };
+}
+
+std::shared_ptr<const EmoteMap> Jiltv::usePersonalEmotes(
+    const QString &login, const QString &channel)
+{
     if (login.isEmpty() || !getSettings()->enableJiltv ||
         !getSettings()->enableJiltvEmotes)
     {
-        return std::nullopt;
+        return nullptr;
     }
     const auto key = cacheKey(login, channel);
     const std::scoped_lock lock(this->mutex_);
@@ -1278,12 +1301,7 @@ std::optional<EmotePtr> Jiltv::personalEmote(const QString &login,
             });
         }
     }
-    if (!emotes)
-    {
-        return std::nullopt;
-    }
-    const auto it = emotes->find(name);
-    return it == emotes->end() ? std::nullopt : std::optional(it->second);
+    return emotes;
 }
 
 void Jiltv::flushPersonalLookups()

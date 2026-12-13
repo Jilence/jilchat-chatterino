@@ -29,6 +29,9 @@ class ImageExpirationPool;
 
 namespace chatterino::detail {
 
+struct AnimationStream;
+struct ImageLoader;
+
 struct Frame {
     QPixmap image;
     int duration;
@@ -39,6 +42,9 @@ class Frames
 public:
     Frames();
     Frames(QList<Frame> &&frames);
+    /// Frames of an animation that is decoded while it plays, see
+    /// AnimationStream in Image.cpp
+    explicit Frames(std::shared_ptr<AnimationStream> stream);
     ~Frames();
 
     Frames(const Frames &) = delete;
@@ -56,15 +62,40 @@ public:
 
 private:
     friend class chatterino::ImageExpirationPool;
+    friend struct AnimationStream;
     struct Storage;
     struct CachedFrames;
+    struct StreamedFrames;
 
+    void initialize();
     int64_t memoryUsage() const;
     std::unique_ptr<Storage> storage_;
 };
 
 QList<Frame> readFrames(QImageReader &reader, const Url &url,
                         std::optional<QSize> rescale = std::nullopt);
+
+/// The display duration Chatterino uses for a frame with the given delay
+int normalizeFrameDuration(int delayMs);
+
+/// Number of threads decoding images at most
+int imageDecodeThreadCount();
+
+/// Releases the decoder state of partially decoded animations that weren't
+/// painted for at least `idle`. They are reopened if they're shown again.
+/// @returns the number of released decoders
+size_t releaseIdleAnimationDecoders(std::chrono::milliseconds idle);
+
+/// Number of partially decoded animations that hold an open decoder,
+/// including those a decode job is running for
+size_t liveAnimationDecoderCount();
+
+/// Opens `data` as an animation that's decoded while it plays (like loaded
+/// animated images are), decoding up to `initialMaxFrames` frames right away.
+/// Must be called on the GUI thread.
+/// @returns nullptr if the data can't be read
+std::unique_ptr<Frames> openStreamedFrames(const QByteArray &data,
+                                           qsizetype initialMaxFrames);
 void assignFrames(std::weak_ptr<Image> weak, QList<Frame> parsed);
 
 struct ImageBudgetEntry {
@@ -93,6 +124,8 @@ using ImagePtr = std::shared_ptr<Image>;
 class Image : public std::enable_shared_from_this<Image>
 {
 public:
+    enum class Source { Other, Jiltv };
+
     static constexpr int maxBytesRam = 20 * 1024 * 1024;
 
     ~Image();
@@ -104,11 +137,17 @@ public:
     Image &operator=(Image &&) = delete;
 
     static ImagePtr fromUrl(const Url &url, qreal scale = 1,
-                            QSize expectedSize = {});
+                            QSize expectedSize = {}, Source source = Source::Other);
     static ImagePtr fromResourcePixmap(const QPixmap &pixmap, qreal scale = 1);
     static ImagePtr getEmpty();
 
-    static ImagePtr fromAutoscaledUrl(const Url &url, uint16_t autoScale);
+    static ImagePtr fromAutoscaledUrl(const Url &url, uint16_t autoScale,
+                                      Source source = Source::Other);
+
+    Source source() const
+    {
+        return this->source_;
+    }
 
     const Url &url() const;
     bool loaded() const;
@@ -128,7 +167,7 @@ public:
 
 private:
     Image();
-    Image(const Url &url, qreal scale, QSize expectedSize);
+    Image(const Url &url, qreal scale, QSize expectedSize, Source source);
     Image(qreal scale);
 
     void setPixmap(const QPixmap &pixmap);
@@ -136,6 +175,7 @@ private:
     void expireFrames();
 
     const Url url_{};
+    const Source source_ = Source::Other;
     qreal scale_{1};
     /// @brief The expected size of this image once its loaded.
     ///
@@ -163,6 +203,7 @@ private:
     std::unique_ptr<detail::Frames> frames_;
 
     friend class ImageExpirationPool;
+    friend struct detail::ImageLoader;
     friend void detail::assignFrames(std::weak_ptr<Image>,
                                      QList<detail::Frame>);
 };

@@ -71,6 +71,8 @@ set(test_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/NotificationController.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ImageUploader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Image.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/JiltvCore.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/JiltvAssets.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/TwitchChannel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/TwitchUserColor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/FunctionRef.cpp
@@ -100,7 +102,7 @@ set(test_SOURCES
 
 option(CHATTERINO_FOCUSED_PERF_TESTS "Build image and queue regression tests only" OFF)
 if(CHATTERINO_FOCUSED_PERF_TESTS)
-    set(test_SOURCES src/main.cpp src/Test.cpp src/Image.cpp src/LimitedQueue.cpp resources/test-resources.qrc)
+    set(test_SOURCES src/main.cpp src/Test.cpp src/Image.cpp src/JiltvAssets.cpp src/JiltvCore.cpp src/LimitedQueue.cpp resources/test-resources.qrc)
 endif()
 
 add_executable(${PROJECT_NAME} ${test_SOURCES})
@@ -115,6 +117,11 @@ target_link_libraries(${PROJECT_NAME} PRIVATE chatterino-mocks)
 target_link_libraries(${PROJECT_NAME} PRIVATE gtest gmock)
 
 target_include_directories(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_LIST_DIR}/src")
+# JiltvCore.cpp compares the patched libcommuni parser with the original
+target_include_directories(${PROJECT_NAME} PRIVATE
+    "${CMAKE_BINARY_DIR}/libcommuni-patched"
+    "${CMAKE_SOURCE_DIR}/cmake/libcommuni"
+    "${CMAKE_SOURCE_DIR}/jiltv-core/include")
 
 set_target_properties(${PROJECT_NAME}
     PROPERTIES
@@ -186,3 +193,15 @@ endif ()
 gtest_discover_tests(${PROJECT_NAME}
     DISCOVERY_MODE PRE_TEST
 )
+
+# Separate executable so visual tests use the real font engine rather than the
+# minimal QPA forced by the general unit-test host. No visible window is opened.
+add_executable(phase3-visual-test src/Phase3Visual.cpp src/Phase3Atlas.cpp src/JiltvGpuDecorations.cpp src/WgpuRenderer.cpp
+    reference/phase2-jiltv/Phase2JiltvPaint.cpp)
+target_link_libraries(phase3-visual-test PRIVATE chatterino-lib chatterino-mocks gtest gmock)
+if(WIN32)
+    target_link_libraries(phase3-visual-test PRIVATE dxgi)
+endif()
+set_target_properties(phase3-visual-test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}/bin")

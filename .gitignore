@@ -152,3 +152,25 @@ result
 /out/
 
 relaeses/
+benchmarks/baseline/results/
+
+# jiltv-core / jiltv-render cargo output
+jiltv-core/target/
+jiltv-render/target/
+
+# local tooling, profiling and benchmark output
+.claude/settings.local.json
+.claude/worktrees/
+*.etl
+*.wpr
+perf-*.csv
+benchmarks/baseline/data-*/
+tools/perf/sampler/*.exe
+tools/perf/sampler/*.obj
+tools/perf/sampler/*.pdb
+
+# internal performance work, kept local only
+docs/performance/
+benchmarks/baseline/
+benchmarks/universal/
+tools/perf/

@@ -725,8 +725,14 @@ EmotePtr makeSharedChatBadge(const QString &sourceName,
     });
 }
 
+std::optional<EmotePtr> someEmote(EmotePtr emote)
+{
+    return emote ? std::optional(std::move(emote)) : std::nullopt;
+}
+
 EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
-                    const QString &login, EmoteNameView name)
+                    const QString &login, EmoteNameView name,
+                    EmoteLookupState &lookup)
 {
     // Emote order:
     //  - 7TV Personal Emotes
@@ -743,16 +749,32 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
     const auto *globalSeventvEmotes = getApp()->getSeventvEmotes();
 
     std::optional<EmotePtr> emote{};
+    // settings, preferred provider and JilTV maps once per message, not per word
+    if (!lookup.resolved)
+    {
+        lookup.resolved = true;
+        lookup.jiltvFirst = jiltvFirst();
+        auto &jiltvInstance = Jiltv::instance();
+        if (twitchChannel != nullptr)
+        {
+            lookup.preferred = preferredEmoteProvider(twitchChannel->getName());
+            lookup.jiltv = jiltvInstance.emoteScope(
+                login, twitchChannel->roomId(), twitchChannel->getName());
+        }
+        else
+        {
+            lookup.preferred = PreferredEmoteProvider::Default;
+            lookup.jiltv.global =
+                JiltvEmoteLookup::of(jiltvInstance.globalEmotes());
+        }
+    }
     // JilTV's emotes come first in each group, or after the others.
-    const bool jiltvFirstHere = jiltvFirst();
-    auto &jiltv = Jiltv::instance();
+    const bool jiltvFirstHere = lookup.jiltvFirst;
+    const auto &jiltv = lookup.jiltv;
 
     // The provider picked for this channel is asked first, in the channel
     // group and in the global group; the usual order follows.
-    const auto preferred =
-        twitchChannel != nullptr
-            ? preferredEmoteProvider(twitchChannel->getName())
-            : PreferredEmoteProvider::Default;
+    const auto preferred = lookup.preferred;
 
     if (twitchChannel != nullptr)
     {
@@ -760,10 +782,10 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
         {
             case PreferredEmoteProvider::JilTV:
                 emote =
-                    jiltv.personalEmote(login, name, twitchChannel->getName());
+                    someEmote(jiltv.personalEmote(name));
                 if (!emote)
                 {
-                    emote = jiltv.channelEmote(twitchChannel->roomId(), name);
+                    emote = someEmote(jiltv.channelEmote(name));
                 }
                 break;
             case PreferredEmoteProvider::SevenTV:
@@ -795,12 +817,12 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
         if (jiltvFirstHere)
         {
             // A user's personal emote wins over a channel emote of the same name.
-            emote = jiltv.personalEmote(login, name, twitchChannel->getName());
+            emote = someEmote(jiltv.personalEmote(name));
             if (emote)
             {
                 return *emote;
             }
-            emote = jiltv.channelEmote(twitchChannel->roomId(), name);
+            emote = someEmote(jiltv.channelEmote(name));
             if (emote)
             {
                 return *emote;
@@ -842,12 +864,12 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
         if (!jiltvFirstHere)
         {
             // A user's personal emote wins over a channel emote of the same name.
-            emote = jiltv.personalEmote(login, name, twitchChannel->getName());
+            emote = someEmote(jiltv.personalEmote(name));
             if (emote)
             {
                 return *emote;
             }
-            emote = jiltv.channelEmote(twitchChannel->roomId(), name);
+            emote = someEmote(jiltv.channelEmote(name));
             if (emote)
             {
                 return *emote;
@@ -860,7 +882,7 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
     switch (preferred)
     {
         case PreferredEmoteProvider::JilTV:
-            emote = jiltv.globalEmote(name);
+            emote = someEmote(jiltv.globalEmote(name));
             break;
         case PreferredEmoteProvider::SevenTV:
             emote = globalSeventvEmotes->globalEmote(name);
@@ -881,7 +903,7 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
 
     if (jiltvFirstHere)
     {
-        emote = jiltv.globalEmote(name);
+        emote = someEmote(jiltv.globalEmote(name));
         if (emote)
         {
             return *emote;
@@ -908,7 +930,7 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
 
     if (!jiltvFirstHere)
     {
-        emote = jiltv.globalEmote(name);
+        emote = someEmote(jiltv.globalEmote(name));
         if (emote)
         {
             return *emote;
@@ -2869,9 +2891,9 @@ void MessageBuilder::addTextOrEmote(TextState &state, QString string,
         while (remainder.size() > 2 && remainder.at(1) == u'!' &&
                directModifiers.size() < MAX_MODIFIERS)
         {
-            const auto modifier = parseEmote(state.twitchChannel, state.userID,
-                                             this->message().loginName,
-                                             EmoteNameView{remainder.first(2)});
+            const auto modifier = parseEmote(
+                state.twitchChannel, state.userID, this->message().loginName,
+                EmoteNameView{remainder.first(2)}, state.emotes);
             if (modifier == nullptr ||
                 modifier->modifierPlacement != EmoteModifierPlacement::Prefix)
             {
@@ -2885,7 +2907,8 @@ void MessageBuilder::addTextOrEmote(TextState &state, QString string,
         {
             const auto base =
                 parseEmote(state.twitchChannel, state.userID,
-                           this->message().loginName, EmoteNameView{remainder});
+                           this->message().loginName, EmoteNameView{remainder},
+                           state.emotes);
             if (base != nullptr &&
                 base->modifierPlacement == EmoteModifierPlacement::None)
             {
@@ -2901,7 +2924,7 @@ void MessageBuilder::addTextOrEmote(TextState &state, QString string,
 
     if (!this->pendingPrefixModifiers_.empty())
     {
-        if (this->tryAppendEmote(state.twitchChannel, state.userID,
+        if (this->tryAppendEmote(state.twitchChannel, state.userID, state.emotes,
                                  EmoteNameView{string}))
         {
             return;
@@ -2920,7 +2943,7 @@ void MessageBuilder::addTextOrEmote(TextState &state, QString string,
     // Emote name: "forsenPuke" - if string in ignoredEmotes
     // Will match emote regardless of source (i.e. bttv, ffz)
     // Emote source + name: "bttv:nyanPls"
-    if (this->tryAppendEmote(state.twitchChannel, state.userID,
+    if (this->tryAppendEmote(state.twitchChannel, state.userID, state.emotes,
                              EmoteNameView{string}))
     {
         // Successfully appended an emote
@@ -3748,10 +3771,11 @@ void MessageBuilder::appendUsername(Communi::TagsRef tags,
 
 Outcome MessageBuilder::tryAppendEmote(TwitchChannel *twitchChannel,
                                        const QString &userID,
+                                       EmoteLookupState &lookup,
                                        EmoteNameView name)
 {
-    auto emote =
-        parseEmote(twitchChannel, userID, this->message().loginName, name);
+    auto emote = parseEmote(twitchChannel, userID, this->message().loginName,
+                            name, lookup);
 
     if (!emote)
     {

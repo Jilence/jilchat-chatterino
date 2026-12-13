@@ -113,6 +113,7 @@ if(CHATTERINO_GENERATE_COVERAGE)
 endif()
 
 option(CHATTERINO_MIMALLOC "Use mimalloc with runtime allocation redirection" OFF)
+option(CHATTERINO_SEGMENT_HEAP "Use the Windows segment heap (returns freed memory; used when mimalloc is off)" ON)
 set(CHATTERINO_MIMALLOC_SOURCE "" CACHE PATH "Path to mimalloc source checkout")
 if(CHATTERINO_MIMALLOC)
     if(NOT EXISTS "${CHATTERINO_MIMALLOC_SOURCE}/CMakeLists.txt")
@@ -311,6 +312,9 @@ endif()
 
 find_library(LIBRT rt)
 
+include(cmake/JiltvCore.cmake)
+include(cmake/JiltvRender.cmake)
+
 if(USE_SYSTEM_LIBCOMMUNI)
     find_package(LibCommuni REQUIRED)
 else()
@@ -321,6 +325,7 @@ else()
     endif()
 
     add_subdirectory("${LIBCOMMUNI_ROOT_LIB_FOLDER}" EXCLUDE_FROM_ALL)
+    include(cmake/LibCommuni.cmake)
 endif()
 
 if(BUILD_WITH_QTKEYCHAIN)
@@ -351,7 +356,8 @@ if(BUILD_WITH_QTKEYCHAIN)
     endif()
 endif()
 
-if (BUILD_TESTS)
+if (BUILD_TESTS OR BUILD_BENCHMARKS)
+    # the mocks used by the benchmarks need gmock as well
     include(GoogleTest)
 
     # For MSVC: Prevent overriding the parent project's compiler/linker settings
@@ -375,7 +381,21 @@ endif()
 
 if(BUILD_BENCHMARKS)
     # Include system benchmark (Google Benchmark)
-    find_package(benchmark REQUIRED)
+    find_package(benchmark QUIET)
+    if(NOT benchmark_FOUND)
+        # Fallback for local Windows baselines without a packaged benchmark
+        message(STATUS "Google Benchmark not found, fetching v1.9.1")
+        set(BENCHMARK_ENABLE_TESTING OFF CACHE BOOL "" FORCE)
+        set(BENCHMARK_ENABLE_GTEST_TESTS OFF CACHE BOOL "" FORCE)
+        set(BENCHMARK_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
+        set(BENCHMARK_ENABLE_WERROR OFF CACHE BOOL "" FORCE)
+        FetchContent_Declare(
+            googlebenchmark
+            URL https://github.com/google/benchmark/archive/refs/tags/v1.9.1.tar.gz
+            DOWNLOAD_EXTRACT_TIMESTAMP ON
+        )
+        FetchContent_MakeAvailable(googlebenchmark)
+    endif()
 endif()
 
 FetchContent_Declare(

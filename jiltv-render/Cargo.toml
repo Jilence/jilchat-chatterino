@@ -1,0 +1,27 @@
+[package]
+name = "jiltv-render"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "Apache-2.0"
+authors = ["JilTV <https://jiltv.app>"]
+homepage = "https://jiltv.app"
+description = "JilTV's native chat renderer: wgpu instanced quads, glyph and image atlases, JilTV decoration shaders"
+publish = false
+
+[lib]
+name = "jiltv_render"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+wgpu = { version = "31.0.1", default-features = false, features = ["wgsl", "dx12", "metal", "vulkan", "std"] }
+raw-window-handle = "0.6.2"
+pollster = "1.0.3"
+bytemuck = { version = "1.25.2", features = ["derive"] }
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+debug = "line-tables-only"

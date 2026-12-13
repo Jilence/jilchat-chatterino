@@ -85,6 +85,14 @@ public:
     {
         return std::nullopt;
     }
+    // letters as a gpu placeholder, only on a jiltv::GpuDecorationDevice
+    virtual std::optional<NametagLayers> getGpuNametagLayers(
+        const QString & /*text*/, const QFont & /*font*/, QColor /*userColor*/,
+        QSizeF /*textSize*/, float /*scale*/, float /*dpr*/,
+        QMarginsF /*margins*/) const
+    {
+        return std::nullopt;
+    }
     QString getNametagPixmapCacheKey(const QString &text, const QFont &font,
                                      QColor userColor, QSizeF textSize,
                                      float scale, float dpr,

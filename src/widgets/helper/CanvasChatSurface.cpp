@@ -1,9 +1,20 @@
 #include "widgets/helper/CanvasChatSurface.hpp"
 
+#include "providers/jiltv/JiltvGpuPaint.hpp"
+#include "util/DebugCount.hpp"
+#ifdef CHATTERINO_JILTV_GPU_DECORATIONS
+#    include "widgets/helper/JiltvGpuDecorations.hpp"
+#endif
+#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#    include "providers/jiltv/JiltvTexture.hpp"
+#    include "widgets/helper/JiltvTextureAtlas.hpp"
+#endif
+
 #include <QCanvasImage>
 #include <QCanvasLinearGradient>
 #include <QCanvasPainter>
 #include <QCanvasRadialGradient>
+#include <QElapsedTimer>
 #include <QHideEvent>
 #include <QLinearGradient>
 #include <QPaintDevice>
@@ -15,6 +26,7 @@
 #include <QTextItem>
 
 #include <cmath>
+#include <chrono>
 #include <list>
 #include <unordered_map>
 #include <vector>
@@ -27,22 +39,42 @@ struct TextureCache {
         qsizetype bytes;
         std::list<qint64>::iterator age;
         uint64_t lastFrame;
+        std::chrono::steady_clock::time_point lastUsed;
     };
     QCanvasPainter *canvas = nullptr;
     std::unordered_map<qint64, Entry> entries;
     std::list<qint64> ages;
     qsizetype bytes = 0;
     uint64_t frame = 0;
-    // Every frame of a running paint loop stays resident, so a loop that
-    // went round once never uploads again; message buffers fit beside them.
+#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+    jiltv::TextureAtlas atlas;
+    bool atlasEnabled = !qEnvironmentVariableIsSet("JILCHAT_DISABLE_JILTV_ATLAS");
+#endif
+#ifdef CHATTERINO_JILTV_GPU_DECORATIONS
+    jiltv::GpuDecorationRenderer decorations;
+#endif
+    bool decorationsSupported = false;
     static constexpr qsizetype budget = qsizetype{64} * 1024 * 1024;
     static constexpr size_t maxEntries = 4096;
+    // Textures not drawn for this long are released even under the budget:
+    // buffers of messages that were scrolled away or re-rendered are never
+    // drawn again. Running loops are drawn every round and stay resident.
+    static constexpr auto unusedLifetime = std::chrono::seconds{8};
 
     void clear()
     {
+#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+        atlas.clear();
+#endif
+#ifdef CHATTERINO_JILTV_GPU_DECORATIONS
+        decorations.clear();
+#endif
         if (canvas)
             for (auto &[key, entry] : entries)
                 canvas->removeImage(entry.image);
+        DebugCount::decrease(DebugObject::CanvasTextureEntries,
+                             static_cast<int64_t>(entries.size()));
+        DebugCount::decrease(DebugObject::CanvasTextureBytes, bytes);
         entries.clear();
         ages.clear();
         bytes = 0;
@@ -53,15 +85,22 @@ struct TextureCache {
         ++frame;
         // Evict before recording a frame, never invalidate a texture used by
         // an earlier draw in the same frame. GPU resource deletion is deferred by Qt.
-        while (!ages.empty() && (bytes > budget || entries.size() > maxEntries))
+        const auto now = std::chrono::steady_clock::now();
+        while (!ages.empty())
         {
             auto it = entries.find(ages.back());
+            const bool over = bytes > budget || entries.size() > maxEntries;
+            if (!over && now - it->second.lastUsed < unusedLifetime)
+                break;
             // Keep the active working set even on HiDPI screens; a smaller
             // budget must not upload every visible message again each frame.
             if (it->second.lastFrame + 1 >= frame)
                 break;
             canvas->removeImage(it->second.image);
             bytes -= it->second.bytes;
+            DebugCount::decrease(DebugObject::CanvasTextureEntries);
+            DebugCount::decrease(DebugObject::CanvasTextureBytes,
+                                 it->second.bytes);
             ages.pop_back();
             entries.erase(it);
         }
@@ -73,6 +112,7 @@ struct TextureCache {
         if (found != entries.end())
         {
             found->second.lastFrame = frame;
+            found->second.lastUsed = std::chrono::steady_clock::now();
             ages.splice(ages.begin(), ages, found->second.age);
             return found->second.image;
         }
@@ -84,8 +124,13 @@ struct TextureCache {
         if (image.isNull())
             return {};
         ages.push_front(key);
-        entries.emplace(key, Entry{image, cost, ages.begin(), frame});
+        entries.emplace(key, Entry{image, cost, ages.begin(), frame,
+                                   std::chrono::steady_clock::now()});
         bytes += cost;
+        DebugCount::increase(DebugObject::CanvasTextureUploads);
+        DebugCount::increase(DebugObject::CanvasTextureUploadBytes, cost);
+        DebugCount::increase(DebugObject::CanvasTextureEntries);
+        DebugCount::increase(DebugObject::CanvasTextureBytes, cost);
         return image;
     }
 };
@@ -257,6 +302,48 @@ public:
     void drawPixmap(const QRectF &destination, const QPixmap &pixmap,
                     const QRectF &source) override
     {
+        if (auto frame = jiltv::gpuFrameFor(pixmap.cacheKey()))
+        {
+#ifdef CHATTERINO_JILTV_GPU_DECORATIONS
+            if (auto slot = cache_.decorations.add(frame))
+            {
+                clipped([&] {
+                    canvas_->drawImage(slot->image,
+                                       source.translated(slot->origin),
+                                       destination);
+                });
+                return;
+            }
+#endif
+            // no room this frame: the same picture from the cpu
+            const auto pixels = jiltv::emulateGpuFrame(*frame);
+            auto image = cache_.get(pixels.cacheKey(), [&] {
+                return pixels;
+            });
+            if (!image.isNull())
+                clipped([&] {
+                    canvas_->drawImage(image, source, destination);
+                });
+            return;
+        }
+#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+        if (cache_.atlasEnabled && jiltv::ownsTexture(pixmap.cacheKey()) &&
+            !cache_.entries.contains(pixmap.cacheKey()) &&
+            QRectF(pixmap.rect()).contains(source))
+        {
+            auto &atlas = cache_.atlas;
+            auto entry = atlas.find(pixmap.cacheKey());
+            if (!entry)
+                entry = atlas.get(pixmap.cacheKey(), pixmap.toImage());
+            if (entry)
+            {
+                clipped([&] {
+                    canvas_->drawImage(entry->page, source.translated(entry->origin), destination);
+                });
+                return;
+            }
+        }
+#endif
         auto image = cache_.get(pixmap.cacheKey(), [&] {
             return pixmap.toImage();
         });
@@ -323,13 +410,18 @@ private:
     std::vector<QRectF> clipRects_;
 };
 
-class CanvasDevice final : public QPaintDevice
+class CanvasDevice final : public QPaintDevice, public jiltv::GpuDecorationDevice
 {
 public:
     CanvasDevice(QWidget *widget, QCanvasPainter *p, TextureCache &cache)
         : widget_(widget)
         , engine_(p, cache)
+        , decorations_(cache.decorationsSupported)
     {
+    }
+    bool acceptsGpuDecorations() const override
+    {
+        return decorations_;
     }
     QPaintEngine *paintEngine() const override
     {
@@ -376,6 +468,7 @@ protected:
 private:
     QWidget *widget_;
     CanvasEngine engine_;
+    bool decorations_;
 };
 }  // namespace
 struct CanvasChatSurface::Private {
@@ -387,6 +480,7 @@ struct CanvasChatSurface::Private {
     QSize pixelSize;
     QRegion dirty;
     bool regionRequested = false;
+    QRhiCommandBuffer *commands = nullptr;
 };
 CanvasChatSurface::CanvasChatSurface(QWidget *parent,
                                      std::function<void(QPainter &)> draw)
@@ -427,12 +521,14 @@ CanvasChatSurface::~CanvasChatSurface()
 }
 void CanvasChatSurface::render(QRhiCommandBuffer *commands)
 {
+    d_->commands = commands;
     if (d_->needsInitialize)
     {
         QCanvasPainterWidget::initialize(commands);
         d_->needsInitialize = false;
     }
     QCanvasPainterWidget::render(commands);
+    d_->commands = nullptr;
 }
 
 void CanvasChatSurface::paint(QCanvasPainter *canvas)
@@ -469,22 +565,50 @@ void CanvasChatSurface::prePaint(QCanvasPainter *canvas)
     d_->regionRequested = false;
     if (dirty.isEmpty() || d_->retained.isNull())
         return;
+    QElapsedTimer paintTimer;
+    paintTimer.start();
     d_->textures.begin(canvas);
+#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+    if (d_->textures.atlasEnabled)
+        d_->textures.atlas.begin(canvas, rhi(), d_->textures.frame);
+#endif
+#ifdef CHATTERINO_JILTV_GPU_DECORATIONS
+    d_->textures.decorationsSupported =
+        jiltv::GpuDecorationRenderer::supports(rhi());
+    if (d_->textures.decorationsSupported)
+        d_->textures.decorations.begin(canvas, rhi());
+#endif
     beginCanvasPainting(d_->retained);
-    // Cleared on whole pixels, the same ones the draws are clipped to (see
-    // CanvasEngine::clipped).
+    // clearRect is antialiased: without the scissor it also cleared a ring
+    // around the area that nothing redrew (the dark frames)
     const auto dpr = devicePixelRatioF();
     for (const auto &area : dirty)
-        canvas->clearRect(QRectF(QRectF(area.x() * dpr, area.y() * dpr,
-                                        area.width() * dpr, area.height() * dpr)
-                                     .toAlignedRect()));
+    {
+        const auto pixels = QRectF(area.x() * dpr, area.y() * dpr,
+                                   area.width() * dpr, area.height() * dpr)
+                                .toAlignedRect();
+        canvas->setClipRect(pixels);
+        canvas->clearRect(pixels);
+    }
+    canvas->resetClipping();
     {
         CanvasDevice device(this, canvas, d_->textures);
         QPainter painter(&device);
         painter.setClipRegion(dirty);
         d_->draw(painter, dirty);
     }
+#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+    if (d_->textures.atlasEnabled)
+        d_->textures.atlas.upload(d_->commands);
+#endif
+#ifdef CHATTERINO_JILTV_GPU_DECORATIONS
+    if (d_->textures.decorationsSupported)
+        d_->textures.decorations.render(d_->commands);
+#endif
     endCanvasPainting();
+    DebugCount::increase(DebugObject::ChatSurfacePaints);
+    DebugCount::increase(DebugObject::ChatSurfacePaintUs,
+                         paintTimer.nsecsElapsed() / 1000);
 }
 void CanvasChatSurface::graphicsResourcesInvalidated()
 {

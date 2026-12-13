@@ -6,6 +6,9 @@
 #ifdef CHATTERINO_CANVAS_PAINTER
 #    include "widgets/helper/CanvasChatSurface.hpp"
 #endif
+#ifdef CHATTERINO_WGPU_CHAT
+#    include "widgets/helper/WgpuChatSurface.hpp"
+#endif
 
 #include "Application.hpp"
 #include "common/Common.hpp"
@@ -129,6 +132,7 @@
 #include <chrono>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <variant>
@@ -138,6 +142,75 @@ namespace {
 constexpr size_t TOOLTIP_EMOTE_ENTRIES_LIMIT = 7;
 
 using namespace chatterino;
+
+[[maybe_unused]] std::vector<QRegion> splitFlushGroups(const QRegion &region)
+{
+    constexpr size_t MAX_GROUPS = 6;
+    // A separate paint+flush costs about as much as blitting this many
+    // pixels; gaps smaller than that are cheaper to blit along.
+    constexpr qint64 FLUSH_OVERHEAD_PIXELS = 64 * 1024;
+
+    struct Group {
+        QRegion region;
+        QRect bounds;
+        qint64 area = 0;
+    };
+    auto rectArea = [](const QRect &r) {
+        return qint64(r.width()) * r.height();
+    };
+
+    std::vector<QRect> rects(region.begin(), region.end());
+    std::ranges::sort(rects, {}, &QRect::top);
+    std::vector<Group> groups;
+    for (const auto &rect : rects)
+    {
+        if (!groups.empty())
+        {
+            auto &last = groups.back();
+            const auto united = last.bounds.united(rect);
+            if (rectArea(united) <=
+                last.area + rectArea(rect) + FLUSH_OVERHEAD_PIXELS)
+            {
+                last.region += rect;
+                last.bounds = united;
+                last.area += rectArea(rect);
+                continue;
+            }
+        }
+        groups.push_back({QRegion(rect), rect, rectArea(rect)});
+    }
+
+    while (groups.size() > MAX_GROUPS)
+    {
+        size_t best = 0;
+        qint64 bestCost = std::numeric_limits<qint64>::max();
+        for (size_t i = 0; i + 1 < groups.size(); ++i)
+        {
+            const auto cost =
+                rectArea(groups[i].bounds.united(groups[i + 1].bounds)) -
+                groups[i].area - groups[i + 1].area;
+            if (cost < bestCost)
+            {
+                bestCost = cost;
+                best = i;
+            }
+        }
+        auto &a = groups[best];
+        auto &b = groups[best + 1];
+        a.region += b.region;
+        a.bounds = a.bounds.united(b.bounds);
+        a.area += b.area;
+        groups.erase(groups.begin() + static_cast<ptrdiff_t>(best) + 1);
+    }
+
+    std::vector<QRegion> out;
+    out.reserve(groups.size());
+    for (auto &group : groups)
+    {
+        out.push_back(std::move(group.region));
+    }
+    return out;
+}
 
 QString wallpaperKey(const ThemeCustomizationProfile &profile)
 {
@@ -2711,8 +2784,43 @@ ChannelView::ChannelView(InternalCtor /*tag*/, QWidget *parent, Split *split,
     this->initializeLayout();
     this->initializeScrollbar();
     this->initializeSignals();
+#ifdef CHATTERINO_WGPU_CHAT
+    // default: direct gpu rendering through jiltv-render (wgpu); off via
+    // the setting or JILCHAT_RENDERER=raster
+    const auto renderer = qEnvironmentVariable("JILCHAT_RENDERER");
+    // only a split's own chat: banners and popups draw over other widgets
+    // and need a transparent background, which the native surface can't give
+    if (this->context_ == Context::None && split != nullptr &&
+        parent == split && tryGetApp() && !getApp()->isTest() &&
+        (renderer == QStringLiteral("wgpu") ||
+         (renderer.isEmpty() && getSettings()->useGpuChatRenderer)))
+    {
+        this->wgpuSurface_ = WgpuChatSurface::create(
+            this,
+            [this](QPainter &painter) {
+                this->paintChat(painter, QRegion(this->rect()));
+            },
+            [this] {
+                QTimer::singleShot(0, this, [this] {
+                    if (auto *surface =
+                            std::exchange(this->wgpuSurface_, nullptr))
+                    {
+                        surface->hide();
+                        surface->deleteLater();
+                        this->update();
+                    }
+                });
+            });
+        if (this->wgpuSurface_)
+        {
+            this->wgpuSurface_->show();
+            this->wgpuSurface_->lower();
+        }
+    }
+#endif
 #ifdef CHATTERINO_CANVAS_PAINTER
     if (this->context_ == Context::None && tryGetApp() && !getApp()->isTest() &&
+        !this->wgpuSurface_ &&
         // Opt-in: a GPU surface makes Qt composite the whole window on the
         // GPU and upload the rest of the (raster) UI every frame, which
         // measured at about three times the CPU and 1.6 times the memory of
@@ -2895,6 +3003,7 @@ void ChannelView::initializeSignals()
             // A tab switch is gliding over this. The next tick after it
             // catches up.
             if (!this->isVisible() || this->animationRegion_.isEmpty() ||
+                this->window()->isMinimized() ||
                 transitions::pageTransitionRunning())
             {
                 return;
@@ -2949,6 +3058,25 @@ void ChannelView::initializeSignals()
                 {
                     joined += band;
                 }
+#ifdef Q_OS_WIN
+                // The Windows raster backing store blits the bounding
+                // rectangle of everything flushed at once: emotes at the top
+                // and the bottom of the view cost a blit of the whole view.
+                // Far-apart groups are painted and flushed separately.
+                if (!this->canvasSurface_ && !this->wgpuSurface_ &&
+                    joined.rectCount() > 1)
+                {
+                    const auto groups = splitFlushGroups(joined);
+                    if (groups.size() > 1)
+                    {
+                        for (const auto &group : groups)
+                        {
+                            this->repaint(group);
+                        }
+                        return;
+                    }
+                }
+#endif
                 dirty = joined;
                 this->update(dirty);
             }
@@ -4758,6 +4886,13 @@ void ChannelView::updateLastReadMessage()
 
 void ChannelView::resizeEvent(QResizeEvent * /*event*/)
 {
+#ifdef CHATTERINO_WGPU_CHAT
+    if (this->wgpuSurface_)
+    {
+        this->wgpuSurface_->setGeometry(this->rect());
+        this->wgpuSurface_->lower();
+    }
+#endif
 #ifdef CHATTERINO_CANVAS_PAINTER
     if (this->canvasSurface_)
     {
@@ -5059,8 +5194,51 @@ void ChannelView::queueReplyNavigationTargetScroll(qreal position)
     });
 }
 
+void ChannelView::update()
+{
+#ifdef CHATTERINO_WGPU_CHAT
+    if (this->wgpuSurface_)
+    {
+        this->wgpuSurface_->requestFrame();
+        return;
+    }
+#endif
+    QWidget::update();
+}
+
+void ChannelView::update(const QRect &area)
+{
+#ifdef CHATTERINO_WGPU_CHAT
+    if (this->wgpuSurface_)
+    {
+        this->wgpuSurface_->requestFrame();
+        return;
+    }
+#endif
+    QWidget::update(area);
+}
+
+void ChannelView::update(const QRegion &area)
+{
+#ifdef CHATTERINO_WGPU_CHAT
+    if (this->wgpuSurface_)
+    {
+        this->wgpuSurface_->requestFrame();
+        return;
+    }
+#endif
+    QWidget::update(area);
+}
+
 void ChannelView::paintEvent(QPaintEvent *event)
 {
+#ifdef CHATTERINO_WGPU_CHAT
+    if (this->wgpuSurface_)
+    {
+        this->wgpuSurface_->requestFrame();
+        return;
+    }
+#endif
 #ifdef CHATTERINO_CANVAS_PAINTER
     if (this->canvasSurface_)
     {
@@ -5076,9 +5254,10 @@ void ChannelView::paintChat(QPainter &painter, const QRegion &area)
 {
     const bool rounded = this->ensureChatFramePaths();
 #ifdef CHATTERINO_CANVAS_PAINTER
-    const bool onCanvas = this->canvasSurface_ != nullptr;
+    const bool onCanvas =
+        this->canvasSurface_ != nullptr || this->wgpuSurface_ != nullptr;
 #else
-    const bool onCanvas = false;
+    const bool onCanvas = this->wgpuSurface_ != nullptr;
 #endif
     if (rounded)
     {
@@ -5154,9 +5333,20 @@ void ChannelView::paintChat(QPainter &painter, const QRegion &area)
             // Exactly what the rounded clip keeps: erase what lies outside.
             painter.setClipRect(this->rect(), Qt::IntersectClip);
             painter.setRenderHint(QPainter::Antialiasing, true);
-            painter.setCompositionMode(
-                QPainter::CompositionMode_DestinationOut);
-            painter.fillPath(this->chatFrameOutsidePath_, Qt::black);
+            if (this->wgpuSurface_ != nullptr)
+            {
+                // an opaque native surface: show what lies behind the corners
+                painter.fillPath(this->chatFrameOutsidePath_,
+                                 this->parentWidget() != nullptr
+                                     ? this->parentWidget()->palette().window()
+                                     : this->palette().window());
+            }
+            else
+            {
+                painter.setCompositionMode(
+                    QPainter::CompositionMode_DestinationOut);
+                painter.fillPath(this->chatFrameOutsidePath_, Qt::black);
+            }
         }
         painter.restore();
     }

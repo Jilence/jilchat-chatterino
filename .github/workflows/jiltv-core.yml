@@ -1,0 +1,24 @@
+name: jiltv-core
+
+on:
+  pull_request:
+    paths: ["jiltv-core/**", ".github/workflows/jiltv-core.yml"]
+  push:
+    branches: [main]
+    paths: ["jiltv-core/**", ".github/workflows/jiltv-core.yml"]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: jiltv-core
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add clippy
+      - run: cargo test --release --locked
+      - run: cargo clippy --release --locked -- -D warnings

@@ -7,7 +7,9 @@
 #include "messages/MessageElement.hpp"
 #include "messages/MessageFlag.hpp"
 #include "messages/MessageParseArgs.hpp"
+#include "providers/jiltv/JiltvEmoteIndex.hpp"
 #include "singletons/Fonts.hpp"
+#include "util/PreferredEmoteProvider.hpp"
 
 #include <IrcMessage>
 #include <IrcTagsRef>
@@ -53,6 +55,14 @@ struct HelixPinnedChatMessage;
 namespace linkparser {
 struct Parsed;
 }
+
+/// Per-message emote lookup state, filled on first use.
+struct EmoteLookupState {
+    bool resolved = false;
+    PreferredEmoteProvider preferred{};
+    bool jiltvFirst = false;
+    JiltvEmoteScope jiltv;
+};
 
 struct SystemMessageTag {};
 struct TimeoutMessageTag {};
@@ -315,6 +325,7 @@ private:
         bool hasBits = false;
         bool bitsStacked = false;
         int bitsLeft = 0;
+        EmoteLookupState emotes;
     };
     void addEmoji(const EmotePtr &emote);
     void addTextOrEmote(TextState &state, QString string,
@@ -324,7 +335,7 @@ private:
 
     Outcome tryAppendCheermote(TextState &state, const QString &string);
     Outcome tryAppendEmote(TwitchChannel *twitchChannel, const QString &userID,
-                           EmoteNameView name);
+                           EmoteLookupState &lookup, EmoteNameView name);
     bool appendModifier(const EmotePtr &modifier);
     void flushPendingModifiers();
     MessageElement *appendParsedEmote(const EmotePtr &emote,

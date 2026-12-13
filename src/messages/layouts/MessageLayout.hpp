@@ -16,6 +16,8 @@
 
 namespace chatterino {
 
+struct MessageRecording;
+
 struct Message;
 using MessagePtr = std::shared_ptr<const Message>;
 
@@ -107,12 +109,15 @@ private:
                     bool shouldInvalidateBuffer, bool retainContainer);
     void actuallyLayout(const MessageLayoutContext &ctx);
     void updateBuffer(QPixmap *buffer, const MessagePaintContext &ctx);
+    void paintBufferContent(QPainter &painter, QSize pixels, qreal dpr,
+                            const MessagePaintContext &ctx);
 
     QPixmap *ensureBuffer(QPainter &painter, qreal width, bool clear);
 
     const MessagePtr message_;
     std::unique_ptr<MessageLayoutContainer> container_;
     std::unique_ptr<QPixmap> buffer_;
+    std::unique_ptr<MessageRecording> recording_;
     bool bufferValid_ = false;
     /// The blurred shadow of the content, kept while what it was made from
     /// stays the same: redrawing the buffer often doesn't change it.

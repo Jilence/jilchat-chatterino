@@ -9,6 +9,7 @@
 #include <QRegion>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace chatterino {
@@ -20,9 +21,20 @@ class Image;
 /// GIFs; names with a paint only need it when this tick moves on.
 inline constexpr qint64 ANIMATED_PAINT_FPS = 30;
 
+// tests pin the tick
+inline std::optional<qint64> &animatedPaintTickOverride()
+{
+    static std::optional<qint64> tick;
+    return tick;
+}
+
 /// Counts up ANIMATED_PAINT_FPS times a second.
 inline qint64 animatedPaintTick()
 {
+    if (const auto &pinned = animatedPaintTickOverride())
+    {
+        return *pinned;
+    }
     return QDateTime::currentMSecsSinceEpoch() * ANIMATED_PAINT_FPS / 1000;
 }
 
