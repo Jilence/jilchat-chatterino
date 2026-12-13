@@ -1398,7 +1398,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addTo(layout);
     SettingWidget::checkbox("Wydios", s.showBadgesWydios)
         ->addKeywords({"wydios"})
-        ->setTooltip("The badge of a Wydios user, looked up per chatter.")
+        ->setTooltip("The Wydios badge a chatter wears, next to their name.")
         ->addTo(layout);
     SettingWidget::checkbox("StreamNook", s.showBadgesStreamNook)
         ->addKeywords({"streamnook", "nook"})
