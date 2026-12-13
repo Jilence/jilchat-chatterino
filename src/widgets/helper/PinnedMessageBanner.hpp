@@ -59,6 +59,9 @@ private:
     void updateScaling();
     void updateTimer();
     void updateLabelStyles();
+    /// "Pinned by X" when open; collapsed, the sender and as much of the
+    /// text as fits, as the banner's only line
+    void updateHeaderText();
     void scheduleInitialLayoutStabilization();
 
     QHBoxLayout *topLayout_{};
@@ -82,6 +85,9 @@ private:
     QString dismissedPinId_;
     QString currentPinMessageId_;
     QString pinnerName_;
+    QString authorName_;
+    QString pinText_;
+    QString timeText_;
 
     std::optional<QDateTime> endsAt_;
     std::optional<QDateTime> pinnedAt_;

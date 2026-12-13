@@ -1228,6 +1228,9 @@ public:
     BoolSetting enablePinnedMessages{"/moltorino/pinnedMessages/enabled", true};
     BoolSetting alwaysExpandPinnedMessages{
         "/moltorino/pinnedMessages/alwaysExpand", false};
+    /// Collapsed, a pinned message is one line: sender and text, no badges
+    BoolSetting compactPinnedMessages{"/moltorino/pinnedMessages/compact",
+                                      false};
     /// Content text scale for the embedded pinned chat message.
     FloatSetting pinnedMessageScale{"/moltorino/pinnedMessages/scale", 1.f};
     /// Header controls and banner chrome scale, separate from message text.
