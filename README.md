@@ -1,3 +1,12 @@
+# JilChat – Chatterino, powered by Rust
+
+JilChat runs on **jiltv-core** and **jiltv-render**, a native engine written in Rust.
+
+- **jiltv-core:** zero-copy IRC parser (SIMD) and a fast emote index, used for every chat message
+- **jiltv-render:** GPU chat renderer built on wgpu (DirectX 12, Vulkan, Metal)
+
+CMake builds the engine automatically when `cargo` is installed.
+
 ## Install for Windows
 
 Install the .exe and double click it: [Download here](https://jiltv.app/) (Scroll down until you see Get JilTV and choose your system)
@@ -113,3 +122,7 @@ For more contribution guidelines, take a look at [the wiki](https://wiki.chatter
 ## Doxygen
 
 Doxygen is used to generate project information daily and is available [here](https://doxygen.chatterino.com).
+
+## License
+
+jiltv-core and jiltv-render are © 2026 [JilTV](https://jiltv.app), licensed under Apache-2.0.
