@@ -1,0 +1,1 @@
+- Changed the app icon to the J on a dark rounded square. Taskbar, dock and desktop icons use it on every platform, while the logo inside the app stays the same.

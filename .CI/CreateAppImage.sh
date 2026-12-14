@@ -65,7 +65,7 @@ if [ -z "$desktop_file_name" ]; then
 fi
 desktop_file_base=$(basename "$desktop_file_name")
 
-cp "$chatterino_dir"/resources/icon.png ./appdir/"$app_executable".png
+cp "$chatterino_dir"/resources/icon-taskbar.png ./appdir/"$app_executable".png
 
 linuxdeployqt_path="${LINUXDEPLOYQT_PATH:-linuxdeployqt-x86_64.AppImage}"
 linuxdeployqt_url="https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-x86_64.AppImage"
