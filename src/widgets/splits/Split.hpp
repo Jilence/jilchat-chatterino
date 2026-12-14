@@ -206,6 +206,7 @@ private:
 
     TwitchChannel *twitchOverlayChannel() const;
     void wireTwitchBanners(TwitchChannel *tc);
+    void updateKickPredictionBanner();
     void clearBannerAttention();
     void runDeferredTwitchRefresh();
     void refreshInputState(const QString &inputText);
@@ -241,6 +242,7 @@ private:
     PredictionBanner *const predictionBanner_;
     PollBanner *const pollBanner_;
     SplitVoiceMessagePanel *const voiceMessagePanel_;
+    PredictionBanner *const kickPredictionBanner_;
     ChannelView *const view_;
     SplitInput *const input_;
     SplitOverlay *const overlay_;
@@ -261,6 +263,7 @@ private:
     // This signal-holder is cleared whenever this split changes the underlying channel
     pajlada::Signals::SignalHolder channelSignalHolder_;
     pajlada::Signals::SignalHolder twitchBannerSignalHolder_;
+    pajlada::Signals::SignalHolder kickBannerSignalHolder_;
 
     pajlada::Signals::SignalHolder signalHolder_;
     std::vector<boost::signals2::scoped_connection> bSignals_;

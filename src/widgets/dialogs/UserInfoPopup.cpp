@@ -6541,6 +6541,13 @@ void UserInfoPopup::openVanityPage()
     QUrl url("https://vanity.zonian.dev/");
     QUrlQuery query;
     query.addQueryItem("u", this->userName_);
+    // whispers, mentions etc. aren't real channels the site could look up
+    if (auto *twitchChannel =
+            dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get());
+        twitchChannel && !twitchChannel->isEmpty())
+    {
+        query.addQueryItem("c", twitchChannel->getName());
+    }
     url.setQuery(query);
     QDesktopServices::openUrl(url);
 }
@@ -7488,6 +7495,7 @@ void UserInfoPopup::toggleUsercardFollow()
         .twitchChannel =
             dynamic_cast<TwitchChannel *>(this->underlyingChannel_.get()),
         .kickChannel = nullptr,
+        .executor = getApp()->getAccounts()->twitch.getCurrent(),
     };
     const auto text = command == QStringLiteral("/unfollow")
                           ? commands::unfollow(ctx)
