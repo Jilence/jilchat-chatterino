@@ -16,6 +16,7 @@
 #include "debug/Benchmark.hpp"
 #include "singletons/helper/GifTimer.hpp"
 #include "singletons/WindowManager.hpp"
+#include "util/AnimatedPaintTick.hpp"
 #include "util/DebugCount.hpp"
 #include "util/Helpers.hpp"
 #include "util/MemoryReclaimer.hpp"
@@ -82,6 +83,17 @@ std::pair<QSize, bool> limitedAutoScaleSize(
 }
 
 }  // namespace
+
+namespace chatterino {
+
+/// The clock of images that play with animated paints (Image::usePaintClock)
+std::shared_ptr<uint64_t> paintClock()
+{
+    static const auto clock = std::make_shared<uint64_t>(0);
+    return clock;
+}
+
+}  // namespace chatterino
 
 namespace chatterino::detail {
 
@@ -426,6 +438,17 @@ struct AnimationStream : std::enable_shared_from_this<AnimationStream> {
         this->cachedPosition = ~uint64_t{0};
     }
 
+    /// Plays on `absoluteClock` (ms) instead of the GIF timer: once fully
+    /// decoded, the loop position is the clock modulo the loop length, so
+    /// every image on this clock is in phase with it.
+    void useAbsoluteClock(std::shared_ptr<const uint64_t> absoluteClock)
+    {
+        this->clock = std::move(absoluteClock);
+        this->start = *this->clock;
+        this->absolute = true;
+        this->cachedPosition = ~uint64_t{0};
+    }
+
     std::optional<QPixmap> current()
     {
         if (this->frames.empty())
@@ -450,7 +473,8 @@ struct AnimationStream : std::enable_shared_from_this<AnimationStream> {
             uint64_t position = 0;
             if (this->complete)
             {
-                position = elapsed % decodedEnd;
+                position = this->absolute ? now % decodedEnd
+                                          : elapsed % decodedEnd;
             }
             else
             {
@@ -532,6 +556,8 @@ struct AnimationStream : std::enable_shared_from_this<AnimationStream> {
     std::shared_ptr<const uint64_t> clock;
     /// Clock value at which the animation's timeline starts
     uint64_t start = 0;
+    /// The clock is absolute (useAbsoluteClock)
+    bool absolute = false;
     uint64_t cachedPosition = ~uint64_t{0};
     qsizetype currentIndex = 0;
     std::chrono::steady_clock::time_point lastShown =
@@ -747,6 +773,7 @@ struct Frames::Storage {
     virtual bool empty() const = 0;
     virtual bool animated() const = 0;
     virtual void start(GIFTimer *timer) = 0;
+    virtual void useClock(std::shared_ptr<const uint64_t> clock) = 0;
     virtual std::optional<QPixmap> current() const = 0;
     virtual std::optional<QSize> frameSize() const = 0;
 };
@@ -792,12 +819,22 @@ struct Frames::CachedFrames : Storage {
         }
 
         this->animationClock = timer->clock();
+        this->cachedPosition = ~uint64_t{0};
         uint64_t end = 0;
         this->frameEnds.reserve(this->items.size());
         for (const auto &frame : this->items)
         {
             end += frame.duration;
             this->frameEnds.push_back(end);
+        }
+    }
+
+    void useClock(std::shared_ptr<const uint64_t> clock) override
+    {
+        if (this->animated() && !this->frameEnds.empty())
+        {
+            this->animationClock = std::move(clock);
+            this->cachedPosition = ~uint64_t{0};
         }
     }
 
@@ -873,6 +910,14 @@ struct Frames::StreamedFrames : Storage {
     void start(GIFTimer *timer) override
     {
         this->stream->startPlayback(timer);
+    }
+
+    void useClock(std::shared_ptr<const uint64_t> clock) override
+    {
+        if (this->animated())
+        {
+            this->stream->useAbsoluteClock(std::move(clock));
+        }
     }
 
     std::optional<QPixmap> current() const override
@@ -981,6 +1026,11 @@ bool Frames::empty() const
 bool Frames::animated() const
 {
     return this->storage_->animated();
+}
+
+void Frames::useClock(std::shared_ptr<const uint64_t> clock)
+{
+    this->storage_->useClock(std::move(clock));
 }
 
 std::optional<QPixmap> Frames::current() const
@@ -1558,6 +1608,11 @@ bool Image::loaded() const
     return this->frames_ && this->frames_->current().has_value();
 }
 
+void Image::usePaintClock()
+{
+    this->paintClock_ = true;
+}
+
 std::optional<QPixmap> Image::pixmapOrLoad() const
 {
     assertInGuiThread();
@@ -1565,6 +1620,19 @@ std::optional<QPixmap> Image::pixmapOrLoad() const
     this->lastUsed_ = std::chrono::steady_clock::now();
 
     this->load();
+
+    if (this->paintClock_ && this->frames_)
+    {
+        if (this->frames_.get() != this->paintClockFrames_)
+        {
+            this->frames_->useClock(paintClock());
+            this->paintClockFrames_ = this->frames_.get();
+        }
+        // Animated paints step with animatedPaintTick(); the texture shows
+        // the frame of that same moment, in phase with the glow.
+        *paintClock() = static_cast<uint64_t>(animatedPaintTick()) * 1000 /
+                        ANIMATED_PAINT_FPS;
+    }
 
     auto pixmap = this->frames_ ? this->frames_->current() : std::nullopt;
     if (this->source_ == Source::Jiltv && pixmap)

@@ -1159,6 +1159,9 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
     {
         this->texture_ = Image::fromAutoscaledUrl(Url{textureUrl}, 128, Image::Source::Jiltv);
         this->texture_->setFrameCacheLifetime(std::chrono::seconds(30));
+        // In phase with the shadows and stroke, which move with
+        // animatedPaintTick(), not with the GIF timer
+        this->texture_->usePaintClock();
         if (!stillUrl.isEmpty())
         {
             this->stillTexture_ = Image::fromAutoscaledUrl(Url{stillUrl}, 128, Image::Source::Jiltv);

@@ -28,9 +28,12 @@ if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
     set(_jr_env MACOSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET})
 endif()
 file(GLOB_RECURSE _jr_sources CONFIGURE_DEPENDS "${_jr_crate}/src/*")
+include("${CMAKE_CURRENT_LIST_DIR}/JiltvCargo.cmake")
+jiltv_cargo_commands(_jr_commands "${CARGO_EXECUTABLE}" "${_jr_args}" "${_jr_env}"
+    "${_jr_target_dir}" release libjiltv_render.a "${_jr_lib}")
 add_custom_command(
     OUTPUT "${_jr_lib}"
-    COMMAND ${CMAKE_COMMAND} -E env ${_jr_env} "${CARGO_EXECUTABLE}" ${_jr_args}
+    ${_jr_commands}
     WORKING_DIRECTORY "${_jr_crate}"
     DEPENDS ${_jr_sources} "${_jr_crate}/Cargo.toml" "${_jr_crate}/Cargo.lock"
     COMMENT "Building jiltv-render"

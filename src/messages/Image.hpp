@@ -57,6 +57,9 @@ public:
     bool empty() const;
     bool animated() const;
     std::optional<QPixmap> current() const;
+    /// Plays the animation on `clock` (ms since the epoch) instead of the
+    /// GIF timer
+    void useClock(std::shared_ptr<const uint64_t> clock);
     /// Returns the size of the first frame, if one has been loaded.
     std::optional<QSize> frameSize() const;
 
@@ -161,6 +164,9 @@ public:
     QSizeF size() const;
     bool animated() const;
     void setFrameCacheLifetime(std::chrono::milliseconds lifetime);
+    /// Plays on the animated paint clock (animatedPaintTick) instead of the
+    /// GIF timer, in phase with everything else a paint animates
+    void usePaintClock();
 
     bool operator==(const Image &image) = delete;
     bool operator!=(const Image &image) = delete;
@@ -197,6 +203,9 @@ private:
     /// When the image is loaded, `scale_` is set to `autoScale / actualSize`.
     std::optional<uint16_t> autoScale_;
     std::atomic<int64_t> frameCacheLifetimeMs_{0};
+    std::atomic_bool paintClock_{false};
+    /// The frames useClock(paintClock) was applied to
+    mutable const detail::Frames *paintClockFrames_{nullptr};
 
     mutable std::chrono::time_point<std::chrono::steady_clock> lastUsed_;
 

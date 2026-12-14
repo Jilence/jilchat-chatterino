@@ -587,6 +587,11 @@ jobs:
           conan cache clean --source --build --download "*"
         shell: bash
 
+      - name: Rust targets (macOS universal)
+        if: startsWith(matrix.os, 'macos')
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        shell: bash
+
       - name: Build (MacOS)
         if: startsWith(matrix.os, 'macos')
         run: |

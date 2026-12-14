@@ -39,9 +39,12 @@ if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 
 file(GLOB_RECURSE _sources CONFIGURE_DEPENDS "${_crate}/src/*.rs")
+include("${CMAKE_CURRENT_LIST_DIR}/JiltvCargo.cmake")
+jiltv_cargo_commands(_commands "${CARGO_EXECUTABLE}" "${_cargo_args}" "${_cargo_env}"
+    "${_target_dir}" "${_profile}" libjiltv_core.a "${_lib}")
 add_custom_command(
     OUTPUT "${_lib}"
-    COMMAND ${CMAKE_COMMAND} -E env ${_cargo_env} "${CARGO_EXECUTABLE}" ${_cargo_args}
+    ${_commands}
     WORKING_DIRECTORY "${_crate}"
     DEPENDS ${_sources} "${_crate}/Cargo.toml" "${_crate}/Cargo.lock"
     COMMENT "Building jiltv-core (${_profile})"
