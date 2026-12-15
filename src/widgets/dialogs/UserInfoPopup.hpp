@@ -34,6 +34,7 @@ class QKeyEvent;
 class QLabel;
 class QMenu;
 class QMovie;
+class QTimer;
 class QWidget;
 
 namespace chatterino {
@@ -190,6 +191,11 @@ private:
     void loadSevenTVAvatar(const QString &userID, bool isKick,
                            bool allowAvatarDownload = true);
     void setSevenTVAvatar(const QString &filename, const QByteArray &format);
+    /// The user's own JilTV profile picture (Supporter perk), shown instead
+    /// of the Twitch and 7TV ones. Who has one is looked up in the
+    /// background, so it is asked again for a few seconds.
+    void loadJiltvAvatar(const QString &login);
+    void setJiltvAvatar(const QByteArray &data, const QString &url);
 
     void saveCacheAvatar(const QByteArray &avatar,
                          const QString &filename) const;
@@ -248,6 +254,10 @@ private:
     QString avatarUrl_;
     QString helixAvatarUrl_;
     QString seventvAvatarUrl_;
+    QString jiltvAvatarUrl_;
+    QTimer *jiltvAvatarTimer_ = nullptr;
+    /// The animated picture shown is the JilTV one (7TV's then stays away)
+    bool jiltvAvatarShown_ = false;
     QString seventvUserID_;
     /// The user's JilTV account, if they have one: its button and menu entry
     /// take the place of 7TV's

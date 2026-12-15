@@ -515,6 +515,10 @@ public:
     BoolSetting showJiltvBanners = {"/jiltv/banners", true};
     /// Emotes still waiting for review on JilTV.
     BoolSetting jiltvShowPendingEmotes = {"/jiltv/showPendingEmotes", false};
+    /// Names in the JilTV font their owner picked (paints stay either way).
+    BoolSetting showJiltvFonts = {"/jiltv/fonts", true};
+    /// Fonts JilTV marked as hard to read show in the normal font.
+    BoolSetting hideHardJiltvFonts = {"/jiltv/hideHardFonts", false};
     QStringSetting jiltvApiUrl = {"/jiltv/apiUrl", "https://api.jiltv.app"};
     /// Hidden JilTV developer mode (/jiltv-dev): draft previews in chat.
     BoolSetting jiltvDeveloper = {"/jiltv/developer", false};
@@ -1076,6 +1080,8 @@ public:
     BoolSetting showUsercardNameHistoryButton = {
         "/usercard/showNameHistoryButton", true};
     BoolSetting showUsercardBanners = {"/usercard/showBanners", true};
+    /// Own JilTV profile pictures (Supporters) instead of the Twitch one
+    BoolSetting showJiltvAvatars = {"/usercard/showJiltvAvatars", true};
     /// Which banner a usercard shows: "jiltv" (the JilTV banner, else the
     /// Twitch one), "twitch" or "jiltvOnly"
     QStringSetting usercardBannerSource = {"/usercard/bannerSource", "jiltv"};

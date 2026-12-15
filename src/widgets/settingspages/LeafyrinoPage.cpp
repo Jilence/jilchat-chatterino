@@ -53,6 +53,16 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"jiltv", "frames", "decorations", "avatar"})
         ->setTooltip("The frames around profile pictures in usercards.")
         ->addTo(layout);
+    SettingWidget::checkbox("Show custom fonts", s.showJiltvFonts)
+        ->addKeywords({"jiltv", "fonts", "font", "names"})
+        ->setTooltip("Names in the JilTV font their owner picked. Off: the "
+                     "normal font, paints stay.")
+        ->addTo(layout);
+    SettingWidget::checkbox("Hide hard-to-read fonts", s.hideHardJiltvFonts)
+        ->addKeywords({"jiltv", "fonts", "font", "readable"})
+        ->setTooltip("Fonts JilTV marked as hard to read show in the normal "
+                     "font.")
+        ->addTo(layout);
     SettingWidget::checkbox("Animate JilTV paints", s.jiltvAnimatedPaints)
         ->addKeywords({"jiltv", "paints", "animation"})
         ->setTooltip("Off: paints stand still on their first frame.")
@@ -81,6 +91,12 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
         s.jiltvPriority.connect(redraw, false);
         s.jiltvAnimatedPaints.connect(redraw, false);
         s.jiltvPaintShadows.connect(redraw, false);
+        // Fonts change the width of names: lay the chat out again.
+        auto relayout = [] {
+            getApp()->getWindows()->forceLayoutChannelViews();
+        };
+        s.showJiltvFonts.connect(relayout, false);
+        s.hideHardJiltvFonts.connect(relayout, false);
     }
 
     // Hidden: only after /jiltv-dev (reopen the settings to see it).
@@ -88,7 +104,8 @@ void LeafyrinoPage::initLayout(GeneralPageView &layout)
     {
         layout.addTitle("JilTV Developer");
         layout.addDescription(
-            "Draft previews from the JilTV studio: /jiltv-preview <link> in a "
+            "Paint, badge and font drafts from the JilTV studio: "
+            "/jiltv-preview <link> in a "
             "chat shows the draft on everyone there and follows every save "
             "live. /jiltv-preview off ends it in that chat.");
         auto *active = layout.addDescription("");

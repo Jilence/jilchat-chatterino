@@ -1877,8 +1877,13 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
             : textRect.bottom() - metrics.descent();
 
     // The paint covers the name's box, like a CSS background on the name.
-    const QRectF nameBox(textRect.left(), textRect.top(),
-                         metrics.horizontalAdvance(nametag), textRect.height());
+    // Swashes of script fonts reach past the advance: the paint covers them
+    // too (the chat gives the name that much room).
+    const double advance = metrics.horizontalAdvance(nametag);
+    const QRectF nameBox(
+        textRect.left(), textRect.top(),
+        std::max(advance, std::ceil(metrics.tightBoundingRect(nametag).right())),
+        textRect.height());
     const double cssPx = scale * dpr;  // device pixels per CSS pixel
     const QSize fillSize = (nameBox.size() * dpr).toSize().expandedTo({1, 1});
     const QPoint origin(static_cast<int>(std::floor(nameBox.left() * dpr)),
@@ -2003,7 +2008,7 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
             .adjusted(-filterMargin, -filterMargin, filterMargin, filterMargin);
     if (colon)
     {
-        const double colonLeft = nameBox.right();
+        const double colonLeft = textRect.left() + advance;
         const double colonRight =
             colonLeft + metrics.horizontalAdvance(QStringLiteral(":"));
         crop |=
@@ -2237,7 +2242,8 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         p.scale(dpr, dpr);
         p.setPen(colonColor);
         p.setFont(font);
-        p.drawText(QPointF(nameBox.right(), baseline), QStringLiteral(":"));
+        p.drawText(QPointF(textRect.left() + advance, baseline),
+                   QStringLiteral(":"));
     }
 
     NametagLayers out;

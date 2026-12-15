@@ -33,6 +33,7 @@
 #include <QLabel>
 #include <QMetaObject>
 #include <QPainter>
+#include <QScopeGuard>
 #include <QPainterPath>
 #include <QPixmap>
 #include <QSet>
@@ -1695,6 +1696,13 @@ size_t TextLayoutElement::getSelectionIndexCount() const
 void TextLayoutElement::paint(QPainter &painter,
                               const MessageColors & /*messageColors*/)
 {
+    // A name font may sit higher or lower (staff set it): everything this
+    // draws moves along.
+    painter.save();
+    painter.translate(0, this->fontShift_);
+    const auto restore = qScopeGuard([&painter] {
+        painter.restore();
+    });
     auto *app = getApp();
     QString text = this->getText();
     if (text.isRightToLeft() || this->reversedNeutral)
@@ -1702,7 +1710,7 @@ void TextLayoutElement::paint(QPainter &painter,
         text.prepend(RTL_EMBED);
     }
 
-    auto font = app->getFonts()->getFont(this->style_, this->scale_);
+    auto font = this->textFont();
 
     this->paintFragmentHighlights(painter, false);
 
@@ -1745,7 +1753,10 @@ void TextLayoutElement::paint(QPainter &painter,
     painter.setFont(font);
 
     const QFontMetricsF metrics(font);
-    if (this->getRect().height() > std::ceil(metrics.height()))
+    // Custom name fonts share the paint renderer's bottom-based baseline,
+    // even when the layout box is shorter than this font's line metrics.
+    if (this->fontOverride_ ||
+        this->getRect().height() > std::ceil(metrics.height()))
     {
         const auto baseline = this->getRect().bottom() - metrics.descent();
         painter.drawText(QPointF(this->getRect().x(), baseline), text);
@@ -1764,6 +1775,27 @@ void TextLayoutElement::setFragmentHighlights(
     std::vector<FragmentHighlight> highlights)
 {
     this->fragmentHighlights_ = std::move(highlights);
+}
+
+void TextLayoutElement::setFontOverride(QFont font, qreal shift)
+{
+    this->fontOverride_ = std::move(font);
+    this->fontShift_ = shift;
+}
+
+QFont TextLayoutElement::textFont() const
+{
+    return this->fontOverride_
+               ? *this->fontOverride_
+               : getApp()->getFonts()->getFont(this->style_, this->scale_);
+}
+
+QFontMetricsF TextLayoutElement::textMetrics() const
+{
+    return this->fontOverride_
+               ? QFontMetricsF(*this->fontOverride_)
+               : getApp()->getFonts()->getFontMetrics(this->style_,
+                                                      this->scale_);
 }
 
 QRectF TextLayoutElement::fragmentRect(qsizetype from, qsizetype to) const
@@ -1851,15 +1883,16 @@ void TextLayoutElement::paintFragmentHighlights(QPainter &painter,
     }
 }
 
-QRegion TextLayoutElement::paintAnimated(QPainter &painter, const qreal yOffset,
+QRegion TextLayoutElement::paintAnimated(QPainter &painter, qreal yOffset,
                                          const AnimatedMessageShadow *shadow)
 {
+    yOffset += this->fontShift_;  // a name font's shift (see paint())
     if (this->getRect().isEmpty())
     {
         return {};
     }
 
-    const auto font = getApp()->getFonts()->getFont(this->style_, this->scale_);
+    const auto font = this->textFont();
 
     const bool isNametag =
         this->getLink().type == chatterino::Link::UserInfo ||
@@ -2032,9 +2065,7 @@ int TextLayoutElement::getMouseOverIndex(QPointF abs) const
         return 0;
     }
 
-    auto *app = getApp();
-
-    auto metrics = app->getFonts()->getFontMetrics(this->style_, this->scale_);
+    auto metrics = this->textMetrics();
     auto x = this->getRect().left();
 
     for (auto i = 0; i < this->getText().size(); i++)
@@ -2067,9 +2098,7 @@ int TextLayoutElement::getMouseOverIndex(QPointF abs) const
 
 qreal TextLayoutElement::getXFromIndex(size_t index)
 {
-    auto *app = getApp();
-
-    auto metrics = app->getFonts()->getFontMetrics(this->style_, this->scale_);
+    auto metrics = this->textMetrics();
 
     if (index <= 0)
     {

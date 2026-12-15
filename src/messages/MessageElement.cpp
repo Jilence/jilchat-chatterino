@@ -17,6 +17,7 @@
 #include "messages/layouts/MessageLayoutElement.hpp"
 #include "messages/Message.hpp"
 #include "providers/emoji/Emojis.hpp"
+#include "providers/jiltv/Jiltv.hpp"
 #include "providers/twitch/TwitchEmotes.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
@@ -1378,6 +1379,27 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
         const QFont *layoutFont =
             measureUsernameWithLayout ? &usernameFont : nullptr;
 
+        // The JilTV name font of the chatter (independent of the paint): the
+        // name is measured and drawn in it. Its height is the taller of the
+        // two fonts, so letters (and the paint drawn into that box) aren't
+        // cut off.
+        std::optional<Jiltv::NameFont> jiltvFont;
+        if (this->getFlags().has(MessageElementFlag::Username) &&
+            !this->getFlags().hasAny(MessageElementFlag::KickUsername,
+                                     MessageElementFlag::NoUsernamePaint))
+        {
+            const auto link = this->getLink();
+            if ((link.type == Link::UserInfo ||
+                 link.type == Link::UserWhisper) &&
+                !link.value.isEmpty())
+            {
+                jiltvFont = Jiltv::instance().nameFont(
+                    link.value.toLower(), this->contextChannel(),
+                    app->getFonts()->getFont(effectiveStyle,
+                                             container.getScale()));
+            }
+        }
+
         const bool tracksMessageText =
             this->getFlags().has(MessageElementFlag::Text) &&
             marksMatchedText(ctx, this->getFlags());
@@ -1394,6 +1416,11 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                     : std::optional<MessageLayoutContext::MessageTextRange>{};
             qsizetype wordSearchFrom = 0;
 
+            qreal jiltvShift = 0;
+            const std::optional<QFont> wordFont =
+                jiltvFont ? std::optional<QFont>(jiltvFont->font)
+                          : std::nullopt;
+
             auto getTextLayoutElement = [&](QString text, QSizeF size,
                                             bool hasTrailingSpace) {
                 auto color = this->color_.getColor(ctx.messageColors);
@@ -1406,6 +1433,10 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 e->setTrailingSpace(hasTrailingSpace);
                 e->setText(text);
                 e->setWordId(wordId);
+                if (jiltvFont)
+                {
+                    e->setFontOverride(jiltvFont->font, jiltvShift);
+                }
 
                 if (messageTextRange)
                 {
@@ -1454,6 +1485,25 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
             };
 
             auto size = textElementSize(word, metrics, layoutFont);
+            if (wordFont)
+            {
+                const QFontMetricsF own(*wordFont);
+                const auto ownSize = textElementSize(word, own, &*wordFont);
+                // Swashes of script fonts reach past the advance: the box
+                // (and the paint drawn into it) includes them.
+                const auto ink = own.tightBoundingRect(word).right();
+                size.setWidth(std::max(ownSize.width(), std::ceil(ink)));
+                // The name stands on the same baseline as the rest of the
+                // line: the box is drawn from its bottom up by the font's own
+                // descent, so it moves by the difference to the chat font's
+                // (fonts with a small descent sat low), plus the shift staff
+                // set. Taller letters get a taller box.
+                size.setHeight(std::max(
+                    size.height(),
+                    std::ceil(own.ascent() + metrics.descent())));
+                jiltvShift = jiltvFont->shift +
+                             (own.descent() - metrics.descent());
+            }
             auto width = size.width();
 
             // see if the text fits in the current line

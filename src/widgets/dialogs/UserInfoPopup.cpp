@@ -1958,7 +1958,8 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                 {
                     this->seventvAvatar_->stop();
                     this->ui_.avatarButton->setPixmap(this->avatarPixmap_);
-                    this->ui_.switchAvatars->setText("Show 7TV");
+                    this->ui_.switchAvatars->setText(
+                        this->jiltvAvatarShown_ ? "Show JilTV" : "Show 7TV");
                 }
                 else
                 {
@@ -4574,6 +4575,7 @@ void UserInfoPopup::updateUserData()
         this->maybeStartUsercardMessageAutoLoad();
         this->helixAvatarUrl_ = user.profileImageUrl;
         this->updateAvatarUrl();
+        this->loadJiltvAvatar(user.login);
         this->ui_.jiltvBanner->setSource(
             [login = user.login] {
                 // Streamer mode may hide banners
@@ -5328,6 +5330,10 @@ void UserInfoPopup::loadSevenTVAvatar(const QString &userID, bool isKick,
 void UserInfoPopup::setSevenTVAvatar(const QString &filename,
                                      const QByteArray &format)
 {
+    if (this->jiltvAvatarShown_)
+    {
+        return;  // the JilTV picture wins
+    }
     auto *movie = new QMovie(filename, format, this);
     if (!movie->isValid())
     {
@@ -5345,6 +5351,100 @@ void UserInfoPopup::setSevenTVAvatar(const QString &filename,
     this->ui_.switchAvatars->show();
     this->ui_.switchAvatars->setText(u"Show " % this->platformName());
     this->isTwitchAvatarShown_ = false;
+    this->updateAvatarUrl();
+}
+
+void UserInfoPopup::loadJiltvAvatar(const QString &login)
+{
+    if (this->jiltvAvatarTimer_ == nullptr)
+    {
+        this->jiltvAvatarTimer_ = new QTimer(this);
+        this->jiltvAvatarTimer_->setInterval(1000);
+    }
+    this->jiltvAvatarTimer_->stop();
+    QObject::disconnect(this->jiltvAvatarTimer_, nullptr, this, nullptr);
+    this->jiltvAvatarUrl_.clear();
+    if (login.isEmpty() || !getSettings()->enableJiltv ||
+        !getSettings()->showJiltvAvatars)
+    {
+        return;
+    }
+    auto tries = std::make_shared<int>(0);
+    const auto check = [this, login, tries] {
+        const auto url = Jiltv::instance().avatarUrl(login);
+        if (url.isEmpty())
+        {
+            // Most people have none: give up after a few seconds
+            if (++*tries >= 8)
+            {
+                this->jiltvAvatarTimer_->stop();
+            }
+            return;
+        }
+        this->jiltvAvatarTimer_->stop();
+        if (url == this->jiltvAvatarUrl_)
+        {
+            return;
+        }
+        this->jiltvAvatarUrl_ = url;
+        // Pictures are at most 2 MB; anything far bigger isn't loaded
+        constexpr qint64 maxBytes = qint64{4} * 1024 * 1024;
+        QPointer<UserInfoPopup> self(this);
+        jiltv::uncachedAssetLoader().request({{
+            .url = url,
+            .complete = [self, url](jiltv::AssetResult result) {
+                runInGuiThread([self, url, result = std::move(result)] {
+                    if (!result.ok() || !self || self->jiltvAvatarUrl_ != url ||
+                        result.data.size() > maxBytes)
+                    {
+                        return;
+                    }
+                    self->setJiltvAvatar(result.data, url);
+                });
+            },
+            .wanted = {},
+        }});
+    };
+    QObject::connect(this->jiltvAvatarTimer_, &QTimer::timeout, this, check);
+    check();
+    if (this->jiltvAvatarUrl_.isEmpty())
+    {
+        this->jiltvAvatarTimer_->start();
+    }
+}
+
+void UserInfoPopup::setJiltvAvatar(const QByteArray &data, const QString &url)
+{
+    auto *buffer = new QBuffer(this);
+    buffer->setData(data);
+    buffer->open(QIODevice::ReadOnly);
+    // Decoded frame by frame: an animation of up to 15 s
+    auto *movie = new QMovie(buffer, "webp", this);
+    if (!movie->isValid())
+    {
+        movie->deleteLater();
+        buffer->deleteLater();
+        return;
+    }
+    movie->setCacheMode(QMovie::CacheNone);
+    if (this->seventvAvatar_ != nullptr)
+    {
+        this->seventvAvatar_->stop();
+    }
+    QObject::connect(movie, &QMovie::frameChanged, this, [this, movie] {
+        if (this->seventvAvatar_ == movie && !this->isTwitchAvatarShown_)
+        {
+            this->ui_.avatarButton->setPixmap(movie->currentPixmap());
+        }
+    });
+    // Shares the switch with 7TV's: "Show Twitch" goes back to the platform's
+    this->seventvAvatar_ = movie;
+    this->seventvAvatarUrl_ = url;
+    this->jiltvAvatarShown_ = true;
+    this->isTwitchAvatarShown_ = false;
+    movie->start();
+    this->ui_.switchAvatars->show();
+    this->ui_.switchAvatars->setText(u"Show " % this->platformName());
     this->updateAvatarUrl();
 }
 

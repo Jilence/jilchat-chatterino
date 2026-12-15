@@ -483,6 +483,12 @@ add_subdirectory(src)
 
 if(BUILD_TESTS OR BUILD_BENCHMARKS)
     add_subdirectory(mocks)
+    # Exercise the actual font engine and both name rendering paths without
+    # rebuilding the application with CHATTERINO_WITH_TESTS.
+    add_executable(font-baseline-test EXCLUDE_FROM_ALL tests/src/FontBaseline.cpp)
+    target_link_libraries(font-baseline-test PRIVATE chatterino-lib chatterino-mocks gtest gmock)
+    set_target_properties(font-baseline-test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 endif()
 
 if(BUILD_TESTS)

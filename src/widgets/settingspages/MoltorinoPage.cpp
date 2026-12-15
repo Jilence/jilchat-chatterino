@@ -1451,6 +1451,11 @@ MoltorinoPage::MoltorinoPage(GeneralPageView &pageView)
         ->setTooltip("Choose where the user's profile banner is displayed.")
         ->conditionallyEnabledBy(s.showUsercardBanners)
         ->addTo(*view);
+    SettingWidget::checkbox("Show JilTV profile pictures", s.showJiltvAvatars)
+        ->addKeywords({"avatar", "picture", "jiltv", "profile"})
+        ->setTooltip("Show a JilTV Supporter's own profile picture on their "
+                     "usercard instead of the Twitch one.")
+        ->addTo(*view);
 
 #ifndef Q_OS_MACOS
     view->addTitle("Tray");

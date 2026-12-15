@@ -8,6 +8,7 @@
 #include "providers/jiltv/JiltvEmoteIndex.hpp"
 
 #include <QDateTime>
+#include <QFont>
 #include <QJsonObject>
 #include <QSet>
 #include <QString>
@@ -71,6 +72,23 @@ public:
     /// have one, and only once a moderator approved it. A URL rather than an
     /// Image: banners have more frames than Image keeps in memory.
     QString bannerUrl(const QString &login);
+    /// URL of the own profile picture of `login` for usercards (square,
+    /// 300 px, may be an animated WebP), or empty (looked up like paint()).
+    /// Only Supporters have one, and only once a moderator approved it.
+    QString avatarUrl(const QString &login);
+    /// A name font: `base` in the font, at the size staff set for it.
+    struct NameFont {
+        QFont font;
+        /// How far the letters move down, in pixels (negative: up), as
+        /// staff set it so the font lines up with other names
+        qreal shift = 0;
+    };
+    /// The name font `login` wears in `channel`, or nothing (no font, fonts
+    /// off, a hidden hard-to-read one, or its file is still loading: the chat
+    /// is laid out again once it is there). Looked up like paint(). GUI
+    /// thread.
+    std::optional<NameFont> nameFont(const QString &login,
+                                     const QString &channel, const QFont &base);
     /// A paint from the catalog, or nullptr
     std::shared_ptr<Paint> paintById(const QString &id) const;
     /// A frame from the catalog, or nullptr
@@ -80,11 +98,13 @@ public:
     /// px, and 120 frames at 256 px would be over the decoded image limit
     static ImagePtr frameImage(const QString &url);
     /// Remembers what `login` wears and redraws when it changed. Without
-    /// `frame` (or `banner`) it stays as it was.
+    /// `frame` (or `banner`, `avatar`) it stays as it was.
     void setWorn(const QString &login, const QString &paint,
                  const QString &badge,
                  const std::optional<QString> &frame = std::nullopt,
-                 const std::optional<QString> &banner = std::nullopt);
+                 const std::optional<QString> &banner = std::nullopt,
+                 const std::optional<QString> &avatar = std::nullopt,
+                 const std::optional<QString> &font = std::nullopt);
     /// Asks for what `login` wears in `channel` ahead of drawing it, e.g.
     /// when their message arrives.
     void prefetch(const QString &login, const QString &channel = {});
@@ -176,6 +196,10 @@ private:
         QString frame;
         /// Profile banner ID: {cdn}/banners/{id}/card.webp
         QString banner;
+        /// Own profile picture ID: {cdn}/avatars/{id}/full.webp
+        QString avatar;
+        /// Name font ID (catalog "fonts")
+        QString font;
         /// The same look in every channel (no outfits): the answer serves
         /// lookups in other channels too.
         bool uniform = false;
@@ -189,7 +213,11 @@ private:
     /// changed. Guarded by mutex_ (held by the caller).
     bool storeWorn(const QString &key, const QString &paint,
                    const QString &badge, const std::optional<QString> &frame,
-                   const std::optional<QString> &banner, bool &badgeChanged);
+                   const std::optional<QString> &banner,
+                   const std::optional<QString> &avatar,
+                   const std::optional<QString> &font, bool &badgeChanged);
+    /// Loads a font's TTF and adds it to the application's fonts.
+    void loadFont(const QString &id, const QString &url);
     /// The login has outfits or presets in some channels: every channel it
     /// is cached for is asked again, past the API's cache. GUI thread.
     void refreshWorn(const QString &login);
@@ -208,6 +236,27 @@ private:
     std::unordered_map<QString, std::shared_ptr<Paint>> paints_;
     std::unordered_map<QString, EmotePtr> badges_;
     std::unordered_map<QString, ImagePtr> frames_;
+    struct NameFontEntry {
+        /// TTF file at {cdn}/fonts/{ttf}
+        QString ttf;
+        int weight = 400;
+        bool italic = false;
+        bool hard = false;
+        /// Size relative to the chat font and shift in em (staff set them)
+        double scale = 1;
+        double offset = 0;
+        /// Family the file was added as; empty until it is loaded
+        QString family;
+        bool loading = false;
+        bool failed = false;
+    };
+    static NameFont makeNameFont(const NameFontEntry &entry, const QFont &base);
+    void loadPreviewFont(const QString &channel,
+                         const std::shared_ptr<NameFontEntry> &font,
+                         const QString &url);
+    std::unordered_map<QString, NameFontEntry> fonts_;
+    /// A relayout for changed fonts is queued (GUI thread).
+    std::atomic<bool> fontLayoutQueued_{false};
     /// Where catalog files live (from the catalog)
     QString cdn_;
     /// By "login#channel" (channel empty for none).
@@ -262,11 +311,16 @@ private:
     std::unique_ptr<JiltvStream> cosmeticsStream_;
 
     /// Developer previews by channel login. Guarded by mutex_. A channel
-    /// can show a paint and a badge at once (one link each).
+    /// can show a paint, a badge and a font at once (one link each).
     struct Preview {
         QString name;
         std::shared_ptr<Paint> paint;
         EmotePtr badge;
+        std::shared_ptr<NameFontEntry> font;
+        QString fontLink;
+        QString fontURL;
+        QByteArray fontHash;
+        QSet<QString> refreshing;
         QString paintLink;
         QString badgeLink;
         /// Hash of the last answer per link: a changed draft is rebuilt.
@@ -274,6 +328,9 @@ private:
         QByteArray badgeHash;
     };
     std::unordered_map<QString, Preview> previews_;
+    // Invalidate pending replies on replacement/off, even before a preview exists.
+    std::unordered_map<QString, quint64> previewGenerations_;
+    quint64 nextPreviewGeneration_ = 0;
     /// True while any preview exists: paint() and badge() check it before
     /// taking the lock, so without previews they cost nothing extra.
     std::atomic<bool> previewsActive_{false};
@@ -286,6 +343,7 @@ private:
     /// The timer's slot is connected once (lambdas can't be unique connections).
     bool previewTimerWired_ = false;
     void fetchPreview(const QString &key, const QString &link,
+                      quint64 generation,
                       std::function<void(bool, const QString &)> done);
     void refreshPreviews();
 };

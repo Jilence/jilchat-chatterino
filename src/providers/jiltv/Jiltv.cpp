@@ -23,6 +23,8 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -115,7 +117,8 @@ EmoteMap parseEmotes(const QJsonArray &emotes, const QString &cdn,
                 ImageSet{
                     Image::fromUrl(url(1), 1, base, Image::Source::Jiltv),
                     Image::fromUrl(url(2), 0.5, base * 2, Image::Source::Jiltv),
-                    Image::fromUrl(url(4), 0.25, base * 4, Image::Source::Jiltv),
+                    Image::fromUrl(url(4), 0.25, base * 4,
+                                   Image::Source::Jiltv),
                 },
             .tooltip = Tooltip{tooltip},
             .homePage = Url{WEB_URL + QStringLiteral("/emotes/") + id},
@@ -369,11 +372,54 @@ void Jiltv::applyCatalog(const QJsonObject &root)
         frames[id] = frameImage(cdn + QStringLiteral("/decorations/") + image);
     }
 
+    // Name fonts: a TTF each (the WOFF2 pieces are for browsers). Files are
+    // only fetched when a name needs one; loaded ones are kept.
+    std::unordered_map<QString, NameFontEntry> fonts;
+    for (const auto &value : root.value("fonts").toArray())
+    {
+        const auto f = value.toObject();
+        const auto id = f.value("id").toString();
+        const auto data = f.value("data").toObject();
+        const auto ttf = data.value("ttf").toString();
+        if (id.isEmpty() || ttf.isEmpty())
+        {
+            continue;
+        }
+        fonts[id] = {
+            .ttf = ttf,
+            .weight = data.value("weight").toInt(400),
+            .italic = data.value("italic").toBool(),
+            .hard = data.value("hard").toBool(),
+            // Out of range or missing: as the clients do, 1 and 0.
+            .scale =
+                [&] {
+                    const auto s = data.value("scale").toDouble(1);
+                    return s >= 0.5 && s <= 3 ? s : 1.0;
+                }(),
+            .offset =
+                [&] {
+                    const auto o = data.value("offset").toDouble(0);
+                    return o >= -0.5 && o <= 0.5 ? o : 0.0;
+                }(),
+        };
+    }
+
     {
         const std::scoped_lock lock(this->mutex_);
         this->paints_ = std::move(paints);
         this->badges_ = std::move(badges);
         this->frames_ = std::move(frames);
+        for (auto &[id, f] : fonts)
+        {
+            const auto old = this->fonts_.find(id);
+            if (old != this->fonts_.end() && old->second.ttf == f.ttf)
+            {
+                f.family = old->second.family;
+                f.loading = old->second.loading;
+                f.failed = old->second.failed;
+            }
+        }
+        this->fonts_ = std::move(fonts);
         this->cdn_ = cdn;
     }
     getApp()->getWindows()->invalidateChannelViewBuffers();
@@ -508,20 +554,41 @@ std::optional<Jiltv::Worn> Jiltv::worn(const QString &login,
 
 bool Jiltv::storeWorn(const QString &key, const QString &paint,
                       const QString &badge, const std::optional<QString> &frame,
-                      const std::optional<QString> &banner, bool &badgeChanged)
+                      const std::optional<QString> &banner,
+                      const std::optional<QString> &avatar,
+                      const std::optional<QString> &font, bool &badgeChanged)
 {
     auto &slot = this->worn_[key];
     const auto newFrame = frame.value_or(slot.frame);
     const auto newBanner = banner.value_or(slot.banner);
+    const auto newAvatar = avatar.value_or(slot.avatar);
+    const auto newFont = font.value_or(slot.font);
     const bool changed = slot.paint != paint || slot.badge != badge ||
-                         slot.frame != newFrame || slot.banner != newBanner;
+                         slot.frame != newFrame || slot.banner != newBanner ||
+                         slot.avatar != newAvatar || slot.font != newFont;
     badgeChanged |= slot.badge != badge;
+    // Another font changes the width of the name: a redraw isn't enough.
+    // Always queued: the caller holds mutex_, and laying out asks nameFont(),
+    // which takes it again (postToThread would run it right here on the GUI
+    // thread).
+    if (slot.font != newFont && !this->fontLayoutQueued_.exchange(true))
+    {
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [this] {
+                this->fontLayoutQueued_ = false;
+                getApp()->getWindows()->forceLayoutChannelViews();
+            },
+            Qt::QueuedConnection);
+    }
     slot = {
         .paint = paint,
         .badge = badge,
         .fetched = QDateTime::currentDateTimeUtc(),
         .frame = newFrame,
         .banner = newBanner,
+        .avatar = newAvatar,
+        .font = newFont,
         .uniform = slot.uniform,
     };
     return changed;
@@ -569,6 +636,7 @@ void Jiltv::flushLookups()
                 changed |= this->storeWorn(
                     key, u.value("p").toString(), u.value("b").toString(),
                     u.value("d").toString(), u.value("bn").toString(),
+                    u.value("av").toString(), u.value("f").toString(),
                     badgeChanged);
             }
         }
@@ -651,10 +719,11 @@ void Jiltv::storeCombined(const QStringList &keys, const QJsonObject &root,
             const auto login = keyLogin(key);
             // Chatters with nothing are left out of the answer.
             const auto u = users.value(login).toObject();
-            changed |= this->storeWorn(key, u.value("p").toString(),
-                                       u.value("b").toString(),
-                                       u.value("d").toString(),
-                                       u.value("bn").toString(), badgeChanged);
+            changed |= this->storeWorn(
+                key, u.value("p").toString(), u.value("b").toString(),
+                u.value("d").toString(), u.value("bn").toString(),
+                u.value("av").toString(), u.value("f").toString(),
+                badgeChanged);
             const bool sameLook = !u.value("o").toBool();
             this->worn_[key].uniform = sameLook;
             if (sameLook)
@@ -786,6 +855,155 @@ QString Jiltv::bannerUrl(const QString &login)
            QStringLiteral("/card.webp");
 }
 
+QString Jiltv::avatarUrl(const QString &login)
+{
+    if (!getSettings()->showJiltvAvatars)
+    {
+        return {};
+    }
+    // The picture is the same in every channel.
+    const auto w = this->worn(login, {});
+    if (!w || w->avatar.isEmpty())
+    {
+        return {};
+    }
+    const std::scoped_lock lock(this->mutex_);
+    if (this->cdn_.isEmpty())
+    {
+        return {};  // the catalog isn't there yet
+    }
+    return this->cdn_ + QStringLiteral("/avatars/") + w->avatar +
+           QStringLiteral("/full.webp");
+}
+
+Jiltv::NameFont Jiltv::makeNameFont(const NameFontEntry &f, const QFont &base)
+{
+    QFont font(base);
+    font.setFamilies({f.family});
+    font.setWeight(static_cast<QFont::Weight>(f.weight));
+    font.setItalic(f.italic);
+    // Size in pixels (1 em), like the font-size the web clients use.
+    qreal px = 0;
+    if (font.pointSizeF() > 0)
+    {
+        font.setPointSizeF(font.pointSizeF() * f.scale);
+        px = font.pointSizeF() * QFontMetricsF(font).fontDpi() / 72.0;
+    }
+    else if (font.pixelSize() > 0)
+    {
+        font.setPixelSize(std::max(1, qRound(font.pixelSize() * f.scale)));
+        px = font.pixelSize();
+    }
+    return NameFont{.font = font, .shift = f.offset * px};
+}
+
+std::optional<Jiltv::NameFont> Jiltv::nameFont(const QString &login,
+                                               const QString &channel,
+                                               const QFont &base)
+{
+    auto *s = getSettings();
+    if (!s->enableJiltv || !s->showJiltvFonts)
+    {
+        return std::nullopt;
+    }
+    if (this->previewsActive_.load(std::memory_order_relaxed) &&
+        !channel.isEmpty())
+    {
+        const std::scoped_lock lock(this->mutex_);
+        const auto it = this->previews_.find(channel.toLower());
+        if (it != this->previews_.end() && it->second.font)
+        {
+            const auto &f = *it->second.font;
+            if (f.family.isEmpty() || (f.hard && s->hideHardJiltvFonts))
+            {
+                return std::nullopt;
+            }
+            return makeNameFont(f, base);
+        }
+    }
+    const auto w = this->worn(login, channel);
+    if (!w || w->font.isEmpty())
+    {
+        return std::nullopt;
+    }
+    QString url;
+    {
+        const std::scoped_lock lock(this->mutex_);
+        const auto it = this->fonts_.find(w->font);
+        if (it == this->fonts_.end() || this->cdn_.isEmpty())
+        {
+            return std::nullopt;  // unknown or the catalog isn't there yet
+        }
+        auto &f = it->second;
+        if (f.hard && s->hideHardJiltvFonts)
+        {
+            return std::nullopt;
+        }
+        if (!f.family.isEmpty())
+        {
+            return makeNameFont(f, base);
+        }
+        if (f.loading || f.failed)
+        {
+            return std::nullopt;
+        }
+        f.loading = true;
+        url = this->cdn_ + QStringLiteral("/fonts/") + f.ttf;
+    }
+    this->loadFont(w->font, url);
+    return std::nullopt;
+}
+
+void Jiltv::loadFont(const QString &id, const QString &url)
+{
+    NetworkRequest(QUrl(url))
+        .timeout(30000)
+        .onSuccess([this, id](const NetworkResult &result) {
+            const auto data = result.getData();
+            postToThread([this, id, data] {
+                // Added under its own family name; the file stays loaded for
+                // the session.
+                const auto added =
+                    QFontDatabase::addApplicationFontFromData(data);
+                const auto families =
+                    added < 0 ? QStringList{}
+                              : QFontDatabase::applicationFontFamilies(added);
+                {
+                    const std::scoped_lock lock(this->mutex_);
+                    const auto it = this->fonts_.find(id);
+                    if (it != this->fonts_.end())
+                    {
+                        it->second.loading = false;
+                        it->second.failed = families.isEmpty();
+                        if (!families.isEmpty())
+                        {
+                            it->second.family = families.front();
+                        }
+                    }
+                }
+                if (families.isEmpty())
+                {
+                    qCWarning(chatterinoSeventv)
+                        << "JilTV font could not be read:" << id;
+                    return;
+                }
+                getApp()->getWindows()->forceLayoutChannelViews();
+            });
+        })
+        .onError([this, id](const NetworkResult &result) {
+            qCWarning(chatterinoSeventv)
+                << "JilTV font failed:" << result.formatError();
+            const std::scoped_lock lock(this->mutex_);
+            const auto it = this->fonts_.find(id);
+            if (it != this->fonts_.end())
+            {
+                it->second.loading = false;
+                it->second.failed = true;
+            }
+        })
+        .execute();
+}
+
 ImagePtr Jiltv::frameImage(const QString &url)
 {
     constexpr int frameDecodeSize = 160;
@@ -850,14 +1068,23 @@ void Jiltv::setPreview(const QString &channel, const QString &link,
                              this->refreshPreviews();
                          });
     }
-    if (!this->previewTimer_.isActive())
+    const auto key = channel.toLower();
+    quint64 generation;
     {
-        this->previewTimer_.start();
+        const std::scoped_lock lock(this->mutex_);
+        generation = ++this->nextPreviewGeneration_;
+        this->previewGenerations_[key] = generation;
+        if (const auto it = this->previews_.find(key);
+            it != this->previews_.end())
+        {
+            it->second.refreshing.clear();
+        }
     }
-    this->fetchPreview(channel.toLower(), link.trimmed(), std::move(done));
+    this->fetchPreview(key, link.trimmed(), generation, std::move(done));
 }
 
 void Jiltv::fetchPreview(const QString &key, const QString &link,
+                         quint64 generation,
                          std::function<void(bool, const QString &)> done)
 {
     // A full link is used as it is (it may point at a local server); a bare
@@ -870,20 +1097,30 @@ void Jiltv::fetchPreview(const QString &key, const QString &link,
     }
     NetworkRequest(url)
         .timeout(15000)
-        .onSuccess([this, key, link, done](const NetworkResult &result) {
+        .onSuccess([this, key, link, generation,
+                    done](const NetworkResult &result) {
             const auto hash = QCryptographicHash::hash(
                 result.getData(), QCryptographicHash::Sha1);
             {
                 // Unchanged since last time (the usual refresh): nothing to do.
                 const std::scoped_lock lock(this->mutex_);
+                const auto g = this->previewGenerations_.find(key);
+                if (g == this->previewGenerations_.end() ||
+                    g->second != generation || !getSettings()->jiltvDeveloper)
+                {
+                    return;
+                }
                 const auto it = this->previews_.find(key);
                 if (!done && (it == this->previews_.end() ||
                               (it->second.paintLink == link &&
                                it->second.paintHash == hash) ||
                               (it->second.badgeLink == link &&
                                it->second.badgeHash == hash) ||
+                              (it->second.fontLink == link &&
+                               it->second.fontHash == hash) ||
                               (it->second.paintLink != link &&
-                               it->second.badgeLink != link)))
+                               it->second.badgeLink != link &&
+                               it->second.fontLink != link)))
                 {
                     return;
                 }
@@ -892,6 +1129,8 @@ void Jiltv::fetchPreview(const QString &key, const QString &link,
             const auto cdn = root.value("cdn").toString();
             std::shared_ptr<Paint> paint;
             EmotePtr badge;
+            std::shared_ptr<NameFontEntry> font;
+            QString fontURL;
             QString name;
             if (const auto paints = root.value("paints").toArray();
                 !paints.isEmpty())
@@ -912,12 +1151,34 @@ void Jiltv::fetchPreview(const QString &key, const QString &link,
                 name = b.value("name").toString();
                 badge = makeBadge(b, cdn, QStringLiteral("JilTV Preview"));
             }
-            if (!paint && !badge)
+            else if (const auto fonts = root.value("fonts").toArray();
+                     !fonts.isEmpty())
+            {
+                const auto f = fonts.first().toObject();
+                const auto data = f.value("data").toObject();
+                const auto ttf = data.value("ttf").toString();
+                if (!f.value("id").toString().isEmpty() && !ttf.isEmpty() &&
+                    !cdn.isEmpty())
+                {
+                    name = f.value("name").toString();
+                    const auto scale = data.value("scale").toDouble(1);
+                    const auto offset = data.value("offset").toDouble(0);
+                    font = std::make_shared<NameFontEntry>();
+                    font->ttf = ttf;
+                    font->weight = data.value("weight").toInt(400);
+                    font->italic = data.value("italic").toBool();
+                    font->hard = data.value("hard").toBool();
+                    font->scale = scale >= 0.5 && scale <= 3 ? scale : 1;
+                    font->offset = offset >= -0.5 && offset <= 0.5 ? offset : 0;
+                    fontURL = cdn + QStringLiteral("/fonts/") + ttf;
+                }
+            }
+            if (!paint && !badge && !font)
             {
                 if (done)
                 {
-                    done(false,
-                         QStringLiteral("The link has no paint or badge."));
+                    done(false, QStringLiteral(
+                                    "The link has no paint, badge or font."));
                 }
                 return;
             }
@@ -930,6 +1191,19 @@ void Jiltv::fetchPreview(const QString &key, const QString &link,
                     slot.paintLink = link;
                     slot.paintHash = hash;
                 }
+                else if (font)
+                {
+                    // Size/offset edits reuse the downloaded file. Keep draft
+                    // fonts separate from the published catalog and other chats.
+                    if (slot.font && slot.fontURL == fontURL)
+                    {
+                        font->family = slot.font->family;
+                    }
+                    slot.font = font;
+                    slot.fontLink = link;
+                    slot.fontURL = fontURL;
+                    slot.fontHash = hash;
+                }
                 else
                 {
                     slot.badge = badge;
@@ -939,7 +1213,12 @@ void Jiltv::fetchPreview(const QString &key, const QString &link,
                 slot.name = name;
             }
             this->previewsActive_ = true;
-            getApp()->getWindows()->invalidateChannelViewBuffers();
+            this->previewTimer_.start();
+            getApp()->getWindows()->forceLayoutChannelViews();
+            if (font && font->family.isEmpty())
+            {
+                this->loadPreviewFont(key, font, fontURL);
+            }
             WindowManager::notifyBadgesUpdated();
             if (done)
             {
@@ -953,6 +1232,58 @@ void Jiltv::fetchPreview(const QString &key, const QString &link,
                 done(false, result.formatError());
             }
         })
+        .finally([this, key, link, generation] {
+            const std::scoped_lock lock(this->mutex_);
+            const auto g = this->previewGenerations_.find(key);
+            const auto it = this->previews_.find(key);
+            if (g != this->previewGenerations_.end() &&
+                g->second == generation && it != this->previews_.end())
+            {
+                it->second.refreshing.remove(link);
+            }
+        })
+        .execute();
+}
+
+void Jiltv::loadPreviewFont(const QString &channel,
+                            const std::shared_ptr<NameFontEntry> &font,
+                            const QString &url)
+{
+    NetworkRequest(QUrl(url))
+        .timeout(30000)
+        .onSuccess([this, channel, font](const NetworkResult &result) {
+            const auto data = result.getData();
+            postToThread([this, channel, font, data] {
+                {
+                    const std::scoped_lock lock(this->mutex_);
+                    const auto it = this->previews_.find(channel);
+                    if (!getSettings()->jiltvDeveloper ||
+                        it == this->previews_.end() || it->second.font != font)
+                    {
+                        return;
+                    }
+                }
+                const auto added =
+                    QFontDatabase::addApplicationFontFromData(data);
+                const auto families =
+                    added < 0 ? QStringList{}
+                              : QFontDatabase::applicationFontFamilies(added);
+                {
+                    const std::scoped_lock lock(this->mutex_);
+                    font->failed = families.isEmpty();
+                    if (!families.isEmpty())
+                    {
+                        font->family = families.front();
+                    }
+                }
+                getApp()->getWindows()->forceLayoutChannelViews();
+            });
+        })
+        .onError([this, font](const NetworkResult &) {
+            // Retry on a subsequent studio save or when the link is entered again.
+            const std::scoped_lock lock(this->mutex_);
+            font->failed = true;
+        })
         .execute();
 }
 
@@ -964,18 +1295,19 @@ void Jiltv::refreshPreviews()
         this->clearPreviews();
         return;
     }
-    std::vector<std::pair<QString, QString>> links;
+    std::vector<std::tuple<QString, QString, quint64>> links;
     {
         const std::scoped_lock lock(this->mutex_);
-        for (const auto &[key, p] : this->previews_)
+        for (auto &[key, p] : this->previews_)
         {
-            if (!p.paintLink.isEmpty())
+            for (const auto &link : {p.paintLink, p.badgeLink, p.fontLink})
             {
-                links.emplace_back(key, p.paintLink);
-            }
-            if (!p.badgeLink.isEmpty())
-            {
-                links.emplace_back(key, p.badgeLink);
+                if (!link.isEmpty() && !p.refreshing.contains(link))
+                {
+                    p.refreshing.insert(link);
+                    links.emplace_back(key, link,
+                                       this->previewGenerations_.at(key));
+                }
             }
         }
     }
@@ -984,9 +1316,9 @@ void Jiltv::refreshPreviews()
         this->previewsChanged();
         return;
     }
-    for (const auto &[key, link] : links)
+    for (const auto &[key, link, generation] : links)
     {
-        this->fetchPreview(key, link, {});
+        this->fetchPreview(key, link, generation, {});
     }
 }
 
@@ -996,10 +1328,11 @@ bool Jiltv::clearPreview(const QString &channel)
     {
         const std::scoped_lock lock(this->mutex_);
         had = this->previews_.erase(channel.toLower()) > 0;
+        this->previewGenerations_.erase(channel.toLower());
     }
     if (had)
     {
-        getApp()->getWindows()->invalidateChannelViewBuffers();
+        getApp()->getWindows()->forceLayoutChannelViews();
         WindowManager::notifyBadgesUpdated();
     }
     this->previewsChanged();
@@ -1025,9 +1358,10 @@ void Jiltv::clearPreviews()
     {
         const std::scoped_lock lock(this->mutex_);
         this->previews_.clear();
+        this->previewGenerations_.clear();
     }
     this->previewsChanged();
-    getApp()->getWindows()->invalidateChannelViewBuffers();
+    getApp()->getWindows()->forceLayoutChannelViews();
     WindowManager::notifyBadgesUpdated();
 }
 
@@ -1249,14 +1583,15 @@ JiltvEmoteScope Jiltv::emoteScope(const QString &login, const QString &roomId,
                                   const QString &channel)
 {
     return {
-        .personal = JiltvEmoteLookup::of(this->usePersonalEmotes(login, channel)),
+        .personal =
+            JiltvEmoteLookup::of(this->usePersonalEmotes(login, channel)),
         .channel = JiltvEmoteLookup::of(this->channelEmotes(roomId)),
         .global = JiltvEmoteLookup::of(this->globalEmotes()),
     };
 }
 
-std::shared_ptr<const EmoteMap> Jiltv::usePersonalEmotes(
-    const QString &login, const QString &channel)
+std::shared_ptr<const EmoteMap> Jiltv::usePersonalEmotes(const QString &login,
+                                                         const QString &channel)
 {
     if (login.isEmpty() || !getSettings()->enableJiltv ||
         !getSettings()->enableJiltvEmotes)
@@ -1530,10 +1865,11 @@ void Jiltv::followCosmetics()
                     this->refreshWorn(login);
                     return;
                 }
-                this->setWorn(login, data.value("p").toString(),
-                              data.value("b").toString(),
-                              data.value("d").toString(),
-                              data.value("bn").toString());
+                this->setWorn(
+                    login, data.value("p").toString(),
+                    data.value("b").toString(), data.value("d").toString(),
+                    data.value("bn").toString(), data.value("av").toString(),
+                    data.value("f").toString());
             }
             else if (type == u"user.personal_emotes")
             {
@@ -1569,7 +1905,9 @@ void Jiltv::followCosmetics()
 
 void Jiltv::setWorn(const QString &login, const QString &paint,
                     const QString &badge, const std::optional<QString> &frame,
-                    const std::optional<QString> &banner)
+                    const std::optional<QString> &banner,
+                    const std::optional<QString> &avatar,
+                    const std::optional<QString> &font)
 {
     if (login.isEmpty())
     {
@@ -1591,8 +1929,8 @@ void Jiltv::setWorn(const QString &login, const QString &paint,
         }
         for (const auto &key : keys)
         {
-            changed |=
-                this->storeWorn(key, paint, badge, frame, banner, badgeChanged);
+            changed |= this->storeWorn(key, paint, badge, frame, banner, avatar,
+                                       font, badgeChanged);
         }
     }
     if (changed)
@@ -1738,7 +2076,9 @@ void Jiltv::onChannelEvent(const QString &roomId, const QString &type,
                 this->storeWorn(key, cosmetics.value("p").toString(),
                                 cosmetics.value("b").toString(),
                                 cosmetics.value("d").toString(),
-                                cosmetics.value("bn").toString(), badgeChanged);
+                                cosmetics.value("bn").toString(),
+                                cosmetics.value("av").toString(),
+                                cosmetics.value("f").toString(), badgeChanged);
         }
         if (changed)
         {

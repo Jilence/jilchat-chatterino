@@ -10,6 +10,8 @@
 #include "messages/MessageColor.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
+#include <QFont>
+#include <QFontMetricsF>
 #include <QPen>
 #include <QPoint>
 #include <QRect>
@@ -209,6 +211,10 @@ public:
 
     void setFragmentHighlights(std::vector<FragmentHighlight> highlights);
     QString getFragmentTooltip(QPointF point) const override;
+    /// Draws the text in `font` instead of the style's font (JilTV name
+    /// fonts); the size was measured with it.
+    /// Draws the text in `font`, moved down by `shift` pixels (a name font).
+    void setFontOverride(QFont font, qreal shift = 0);
 
 protected:
     void addCopyTextToString(QString &str, uint32_t from = 0,
@@ -232,8 +238,13 @@ private:
     void paintFragmentHighlights(QPainter &painter, bool foreground);
     /// Where the characters from `from` up to `to` are
     QRectF fragmentRect(qsizetype from, qsizetype to) const;
+    /// The font the text is drawn in: the override, else the style's
+    QFont textFont() const;
+    QFontMetricsF textMetrics() const;
 
     std::vector<FragmentHighlight> fragmentHighlights_;
+    std::optional<QFont> fontOverride_;
+    qreal fontShift_ = 0;
 };
 
 class TextIconLayoutElement : public MessageLayoutElement

@@ -33,7 +33,8 @@ QString jiltvDeveloper(const CommandContext &ctx)
     }
     ctx.channel->addSystemMessage(
         "JilTV developer mode is on. /jiltv-preview <link> shows a draft "
-        "from the studio on everyone in this chat, /jiltv-preview off ends "
+        "paint, badge or font from the studio on everyone in this chat, "
+        "/jiltv-preview off ends "
         "it here, /jiltv-preview all-off everywhere. /jiltv-dev turns the "
         "mode off again.");
     return "";
