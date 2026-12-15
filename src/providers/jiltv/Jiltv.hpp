@@ -89,6 +89,10 @@ public:
     /// thread.
     std::optional<NameFont> nameFont(const QString &login,
                                      const QString &channel, const QFont &base);
+    /// The name font `id` from the catalog, at the size staff set for it.
+    /// Nothing while its file loads (asked for here) or for an unknown one.
+    /// Hard-to-read fonts are not hidden. GUI thread.
+    std::optional<NameFont> fontById(const QString &id, const QFont &base);
     /// A paint from the catalog, or nullptr
     std::shared_ptr<Paint> paintById(const QString &id) const;
     /// A frame from the catalog, or nullptr

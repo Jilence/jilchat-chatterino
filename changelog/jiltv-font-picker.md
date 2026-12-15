@@ -1,0 +1,1 @@
+- Added JilTV Font tab to the vanity dialog. Pick one of your JilTV name fonts next to the frame, previewed with your name in your current paint.
