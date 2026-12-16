@@ -5,7 +5,8 @@
 #ifdef CHATTERINO_JILTV_GPU_DECORATIONS
 #    include "widgets/helper/JiltvGpuDecorations.hpp"
 #endif
-#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#if defined(CHATTERINO_CANVAS_PAINTER) && \
+    defined(CHATTERINO_WITH_PRIVATE_QT_API)
 #    include "providers/jiltv/JiltvTexture.hpp"
 #    include "widgets/helper/JiltvTextureAtlas.hpp"
 #endif
@@ -25,8 +26,8 @@
 #include <QRegion>
 #include <QTextItem>
 
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <list>
 #include <unordered_map>
 #include <vector>
@@ -46,9 +47,11 @@ struct TextureCache {
     std::list<qint64> ages;
     qsizetype bytes = 0;
     uint64_t frame = 0;
-#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#if defined(CHATTERINO_CANVAS_PAINTER) && \
+    defined(CHATTERINO_WITH_PRIVATE_QT_API)
     jiltv::TextureAtlas atlas;
-    bool atlasEnabled = !qEnvironmentVariableIsSet("JILCHAT_DISABLE_JILTV_ATLAS");
+    bool atlasEnabled =
+        !qEnvironmentVariableIsSet("JILCHAT_DISABLE_JILTV_ATLAS");
 #endif
 #ifdef CHATTERINO_JILTV_GPU_DECORATIONS
     jiltv::GpuDecorationRenderer decorations;
@@ -63,7 +66,8 @@ struct TextureCache {
 
     void clear()
     {
-#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#if defined(CHATTERINO_CANVAS_PAINTER) && \
+    defined(CHATTERINO_WITH_PRIVATE_QT_API)
         atlas.clear();
 #endif
 #ifdef CHATTERINO_JILTV_GPU_DECORATIONS
@@ -326,7 +330,8 @@ public:
                 });
             return;
         }
-#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#if defined(CHATTERINO_CANVAS_PAINTER) && \
+    defined(CHATTERINO_WITH_PRIVATE_QT_API)
         if (cache_.atlasEnabled && jiltv::ownsTexture(pixmap.cacheKey()) &&
             !cache_.entries.contains(pixmap.cacheKey()) &&
             QRectF(pixmap.rect()).contains(source))
@@ -338,7 +343,9 @@ public:
             if (entry)
             {
                 clipped([&] {
-                    canvas_->drawImage(entry->page, source.translated(entry->origin), destination);
+                    canvas_->drawImage(entry->page,
+                                       source.translated(entry->origin),
+                                       destination);
                 });
                 return;
             }
@@ -410,7 +417,8 @@ private:
     std::vector<QRectF> clipRects_;
 };
 
-class CanvasDevice final : public QPaintDevice, public jiltv::GpuDecorationDevice
+class CanvasDevice final : public QPaintDevice,
+                           public jiltv::GpuDecorationDevice
 {
 public:
     CanvasDevice(QWidget *widget, QCanvasPainter *p, TextureCache &cache)
@@ -568,7 +576,8 @@ void CanvasChatSurface::prePaint(QCanvasPainter *canvas)
     QElapsedTimer paintTimer;
     paintTimer.start();
     d_->textures.begin(canvas);
-#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#if defined(CHATTERINO_CANVAS_PAINTER) && \
+    defined(CHATTERINO_WITH_PRIVATE_QT_API)
     if (d_->textures.atlasEnabled)
         d_->textures.atlas.begin(canvas, rhi(), d_->textures.frame);
 #endif
@@ -597,7 +606,8 @@ void CanvasChatSurface::prePaint(QCanvasPainter *canvas)
         painter.setClipRegion(dirty);
         d_->draw(painter, dirty);
     }
-#if defined(CHATTERINO_CANVAS_PAINTER) && defined(CHATTERINO_WITH_PRIVATE_QT_API)
+#if defined(CHATTERINO_CANVAS_PAINTER) && \
+    defined(CHATTERINO_WITH_PRIVATE_QT_API)
     if (d_->textures.atlasEnabled)
         d_->textures.atlas.upload(d_->commands);
 #endif

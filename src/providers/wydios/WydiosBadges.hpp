@@ -9,7 +9,6 @@
 
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
-
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -32,8 +31,7 @@ public:
     void reload();
 
     // Returns all cached badges belonging to a Twitch user.
-    std::vector<std::shared_ptr<const Emote>> getBadges(
-        const UserId &userID);
+    std::vector<std::shared_ptr<const Emote>> getBadges(const UserId &userID);
 
     pajlada::Signals::NoArgSignal badgesUpdated;
 

@@ -2,11 +2,10 @@
 // (jiltv-core-benchmark) so the baseline benchmark stays unchanged.
 // Corpus: JILCHAT_BENCH_CORPUS_DIR/synthetic-a50.irc.
 
-#include "messages/Emote.hpp"
-#include "providers/jiltv/JiltvEmoteIndex.hpp"
-
 #include "irc_scan_cpp.hpp"
 #include "ircmessage_p.h"
+#include "messages/Emote.hpp"
+#include "providers/jiltv/JiltvEmoteIndex.hpp"
 
 #include <benchmark/benchmark.h>
 #include <IrcMessage>
@@ -55,10 +54,9 @@ void scanAll(benchmark::State &state, Scan scan)
         for (const auto &line : lines)
         {
             JiltvIrcLine out;
-            benchmark::DoNotOptimize(
-                scan(reinterpret_cast<const uint8_t *>(line.constData()),
-                     size_t(line.size()), &out, tags.data(), 64, params.data(),
-                     64));
+            benchmark::DoNotOptimize(scan(
+                reinterpret_cast<const uint8_t *>(line.constData()),
+                size_t(line.size()), &out, tags.data(), 64, params.data(), 64));
             benchmark::DoNotOptimize(out);
         }
     }
@@ -165,8 +163,9 @@ void emoteLookups(benchmark::State &state, bool rust)
         }
         for (const auto &word : QString::fromUtf8(line.mid(at + 2)).split(' '))
         {
-            words.push_back(++n % 20 == 0 ? QStringLiteral("jilEmote%1").arg(n % 1000)
-                                          : word);
+            words.push_back(++n % 20 == 0
+                                ? QStringLiteral("jilEmote%1").arg(n % 1000)
+                                : word);
         }
     }
     std::shared_ptr<const EmoteMap> shared = map;
@@ -197,8 +196,6 @@ void BM_EmoteLookup_StdMap(benchmark::State &state)
     emoteLookups(state, false);
 }
 BENCHMARK(BM_EmoteLookup_StdMap)->Unit(benchmark::kMicrosecond);
-
-
 
 }  // namespace
 

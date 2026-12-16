@@ -198,9 +198,9 @@ const unsigned char THREE_FRAME_GIF[] = {
 
 QByteArray threeFrameGif()
 {
-    return QByteArray::fromRawData(reinterpret_cast<const char *>(
-                                       THREE_FRAME_GIF),
-                                   sizeof(THREE_FRAME_GIF));
+    return QByteArray::fromRawData(
+        reinterpret_cast<const char *>(THREE_FRAME_GIF),
+        sizeof(THREE_FRAME_GIF));
 }
 
 /// Runs the event loop until the decode jobs of all streams are done
@@ -306,8 +306,7 @@ TEST(Image, StreamedFramesReopenReleasedDecoder)
     ASSERT_NE(frames, nullptr);
     ASSERT_EQ(detail::liveAnimationDecoderCount(), 1);
 
-    EXPECT_EQ(detail::releaseIdleAnimationDecoders(std::chrono::seconds(0)),
-              1);
+    EXPECT_EQ(detail::releaseIdleAnimationDecoders(std::chrono::seconds(0)), 1);
     EXPECT_EQ(detail::liveAnimationDecoderCount(), 0);
 
     // the decoder is reopened and skips the frame that's already decoded

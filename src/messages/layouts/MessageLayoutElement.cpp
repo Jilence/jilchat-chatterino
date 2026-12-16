@@ -4,7 +4,6 @@
 
 #include "messages/layouts/MessageLayoutElement.hpp"
 
-#include "providers/jiltv/JiltvGpuPaint.hpp"
 #include "Application.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "messages/Emote.hpp"
@@ -13,6 +12,7 @@
 #include "messages/MessageElement.hpp"
 #include "providers/bttv/BttvUsernameEffects.hpp"
 #include "providers/jilchat/JilChatVoice.hpp"
+#include "providers/jiltv/JiltvGpuPaint.hpp"
 #include "providers/seventv/paints/PaintDropShadow.hpp"
 #include "providers/seventv/SeventvPaints.hpp"
 #include "providers/twitch/TwitchEmotes.hpp"
@@ -33,9 +33,9 @@
 #include <QLabel>
 #include <QMetaObject>
 #include <QPainter>
-#include <QScopeGuard>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QScopeGuard>
 #include <QSet>
 #include <QThreadPool>
 #include <QtMath>
@@ -1792,10 +1792,9 @@ QFont TextLayoutElement::textFont() const
 
 QFontMetricsF TextLayoutElement::textMetrics() const
 {
-    return this->fontOverride_
-               ? QFontMetricsF(*this->fontOverride_)
-               : getApp()->getFonts()->getFontMetrics(this->style_,
-                                                      this->scale_);
+    return this->fontOverride_ ? QFontMetricsF(*this->fontOverride_)
+                               : getApp()->getFonts()->getFontMetrics(
+                                     this->style_, this->scale_);
 }
 
 QRectF TextLayoutElement::fragmentRect(qsizetype from, qsizetype to) const
@@ -1922,15 +1921,15 @@ QRegion TextLayoutElement::paintAnimated(QPainter &painter, qreal yOffset,
         gpu != nullptr && gpu->acceptsGpuDecorations() &&
         (shadow == nullptr || shadow->opacity <= 0))
     {
-        layers = paint->getGpuNametagLayers(
-            this->getText(), font, this->color_, this->getRect().size(),
-            this->scale_, this->dpr_, margins);
+        layers = paint->getGpuNametagLayers(this->getText(), font, this->color_,
+                                            this->getRect().size(),
+                                            this->scale_, this->dpr_, margins);
     }
     if (!layers)
     {
-        layers = paint->getNametagLayers(
-            this->getText(), font, this->color_, this->getRect().size(),
-            this->scale_, this->dpr_, margins);
+        layers = paint->getNametagLayers(this->getText(), font, this->color_,
+                                         this->getRect().size(), this->scale_,
+                                         this->dpr_, margins);
     }
     QPixmap paintPixmap;
     if (!layers)

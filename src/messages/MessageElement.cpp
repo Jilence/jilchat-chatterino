@@ -1498,11 +1498,11 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 // descent, so it moves by the difference to the chat font's
                 // (fonts with a small descent sat low), plus the shift staff
                 // set. Taller letters get a taller box.
-                size.setHeight(std::max(
-                    size.height(),
-                    std::ceil(own.ascent() + metrics.descent())));
-                jiltvShift = jiltvFont->shift +
-                             (own.descent() - metrics.descent());
+                size.setHeight(
+                    std::max(size.height(),
+                             std::ceil(own.ascent() + metrics.descent())));
+                jiltvShift =
+                    jiltvFont->shift + (own.descent() - metrics.descent());
             }
             auto width = size.width();
 

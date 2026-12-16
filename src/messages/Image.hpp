@@ -140,7 +140,8 @@ public:
     Image &operator=(Image &&) = delete;
 
     static ImagePtr fromUrl(const Url &url, qreal scale = 1,
-                            QSize expectedSize = {}, Source source = Source::Other);
+                            QSize expectedSize = {},
+                            Source source = Source::Other);
     static ImagePtr fromResourcePixmap(const QPixmap &pixmap, qreal scale = 1);
     static ImagePtr getEmpty();
 

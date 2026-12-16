@@ -69,8 +69,8 @@ struct GpuDecorationRenderer::Private {
     {
         target = rhi->newTexture(QRhiTexture::RGBA8, {TARGET_SIDE, TARGET_SIDE},
                                  1, QRhiTexture::RenderTarget);
-        statics = rhi->newTexture(QRhiTexture::RGBA8,
-                                  {STATICS_SIDE, STATICS_SIDE});
+        statics =
+            rhi->newTexture(QRhiTexture::RGBA8, {STATICS_SIDE, STATICS_SIDE});
         luts = rhi->newTexture(QRhiTexture::RGBA8, {GPU_LUT_SIZE, LUT_ROWS});
         params = rhi->newTexture(QRhiTexture::RGBA32F, {PARAM_WIDTH, MAX_JOBS});
         if (!target->create() || !statics->create() || !luts->create() ||
@@ -87,11 +87,10 @@ struct GpuDecorationRenderer::Private {
         }
         vertices = rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::VertexBuffer,
                                   MAX_JOBS * 6 * FLOATS_PER_VERTEX * 4);
-        uniforms = rhi->newBuffer(QRhiBuffer::Dynamic,
-                                  QRhiBuffer::UniformBuffer, 16);
+        uniforms =
+            rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 16);
         sampler = rhi->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest,
-                                  QRhiSampler::None,
-                                  QRhiSampler::ClampToEdge,
+                                  QRhiSampler::None, QRhiSampler::ClampToEdge,
                                   QRhiSampler::ClampToEdge);
         if (!vertices->create() || !uniforms->create() || !sampler->create())
         {
@@ -137,8 +136,8 @@ struct GpuDecorationRenderer::Private {
         {
             return false;
         }
-        targetImage = canvas->addImage(target,
-                                       QCanvasPainter::ImageFlag::Premultiplied);
+        targetImage =
+            canvas->addImage(target, QCanvasPainter::ImageFlag::Premultiplied);
         return !targetImage.isNull();
     }
 
@@ -172,7 +171,6 @@ struct GpuDecorationRenderer::Private {
         planner.clear();
         jobSlots.clear();
     }
-
 };
 
 GpuDecorationRenderer::GpuDecorationRenderer()
@@ -236,8 +234,8 @@ std::optional<GpuDecorationRenderer::Slot> GpuDecorationRenderer::add(
         return Slot{d_->targetImage,
                     d_->jobSlots[*job].topLeft() + QPoint(PADDING, PADDING)};
     }
-    const auto slot = d_->slots.insert(frame->name->crop +
-                                       QSize(2 * PADDING, 2 * PADDING));
+    const auto slot =
+        d_->slots.insert(frame->name->crop + QSize(2 * PADDING, 2 * PADDING));
     if (!slot)
     {
         // keeps job indices aligned; the job renders off-target
@@ -267,7 +265,8 @@ void GpuDecorationRenderer::render(QRhiCommandBuffer *commands)
     {
         QRhiTextureSubresourceUploadDescription upload(image);
         upload.setDestinationTopLeft(at);
-        updates->uploadTexture(d_->luts, {QRhiTextureUploadEntry(0, 0, upload)});
+        updates->uploadTexture(d_->luts,
+                               {QRhiTextureUploadEntry(0, 0, upload)});
     }
 
     const auto jobCount = static_cast<int>(jobs.size());
@@ -321,9 +320,9 @@ void GpuDecorationRenderer::render(QRhiCommandBuffer *commands)
         vertices.data());
     const bool downward =
         d_->rhi->isYUpInFramebuffer() || !d_->rhi->isYUpInNDC();
-    const std::array<float, 4> toNdc{
-        2.F / TARGET_SIDE, (downward ? 2.F : -2.F) / TARGET_SIDE, -1.F,
-        downward ? -1.F : 1.F};
+    const std::array<float, 4> toNdc{2.F / TARGET_SIDE,
+                                     (downward ? 2.F : -2.F) / TARGET_SIDE,
+                                     -1.F, downward ? -1.F : 1.F};
     updates->updateDynamicBuffer(d_->uniforms, 0, sizeof(toNdc), toNdc.data());
 
     commands->beginPass(d_->renderTarget, Qt::transparent, {1.F, 0}, updates);

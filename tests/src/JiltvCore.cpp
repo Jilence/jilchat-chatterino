@@ -1,9 +1,8 @@
+#include "irc_scan_cpp.hpp"
+#include "ircmessage_p.h"
 #include "messages/Emote.hpp"
 #include "providers/jiltv/JiltvEmoteIndex.hpp"
 #include "Test.hpp"
-
-#include "irc_scan_cpp.hpp"
-#include "ircmessage_p.h"
 
 #include <QStringList>
 
@@ -19,7 +18,8 @@ const QStringList LINES = {
     "PING",
     "PING :tmi.twitch.tv",
     ":tmi.twitch.tv 001 justinfan :Welcome, GLHF!",
-    "@badge-info=subscriber/48;badges=subscriber/48,sub-gifter/50;color=#FF7F50;"
+    "@badge-info=subscriber/48;badges=subscriber/48,sub-gifter/"
+    "50;color=#FF7F50;"
     "display-name=BenchUser3956;emotes=28087:80-86/41:88-95;first-msg=0;flags=;"
     "id=a1214c41;mod=0;room-id=62300805;subscriber=1;tmi-sent-ts=1767225600000;"
     "turbo=0;user-id=100003956;user-type= :benchuser3956!benchuser3956@"
@@ -144,8 +144,8 @@ TEST(JiltvCore, EmoteLookupMatchesMap)
     names.append({"🎉party", "日本", "KEKW", "x"});
     for (const auto &name : names)
     {
-        map->emplace(EmoteName{name},
-                     std::make_shared<const Emote>(Emote{.name = EmoteName{name}}));
+        map->emplace(EmoteName{name}, std::make_shared<const Emote>(
+                                          Emote{.name = EmoteName{name}}));
     }
     std::shared_ptr<const EmoteMap> shared = map;
     const auto lookup = JiltvEmoteLookup::of(shared);

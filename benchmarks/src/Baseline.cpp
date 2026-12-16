@@ -11,12 +11,12 @@
 //
 // Without these variables the benchmarks skip themselves.
 
+#include "MessageBuilding.hpp"
 #include "messages/Image.hpp"
 #include "messages/layouts/MessageLayout.hpp"
 #include "messages/layouts/MessageLayoutContext.hpp"
 #include "messages/Message.hpp"
 #include "messages/Selection.hpp"
-#include "MessageBuilding.hpp"
 #include "providers/colors/ColorProvider.hpp"
 #include "providers/recentmessages/Impl.hpp"
 #include "providers/seventv/paints/LinearGradientPaint.hpp"
@@ -115,12 +115,11 @@ public:
         if (doc.open(QFile::ReadOnly))
         {
             auto json = QJsonDocument::fromJson(doc.readAll());
-            this->chan->setSeventvEmotes(
-                std::make_shared<const EmoteMap>(seventv::detail::parseEmotes(
-                    json.object()["emote_set"_L1]
-                        .toObject()["emotes"_L1]
-                        .toArray(),
-                    SeventvEmoteSetKind::Channel)));
+            this->chan->setSeventvEmotes(std::make_shared<const EmoteMap>(
+                seventv::detail::parseEmotes(json.object()["emote_set"_L1]
+                                                 .toObject()["emotes"_L1]
+                                                 .toArray(),
+                                             SeventvEmoteSetKind::Channel)));
         }
     }
 
@@ -137,8 +136,8 @@ public:
     std::vector<MessagePtr> build(const QJsonObject &root)
     {
         auto parsed = recentmessages::detail::parseRecentMessages(root);
-        auto built =
-            recentmessages::detail::buildRecentMessages(parsed, this->chan.get());
+        auto built = recentmessages::detail::buildRecentMessages(
+            parsed, this->chan.get());
         return built;
     }
 
@@ -169,7 +168,8 @@ void BM_Baseline_IrcParse(benchmark::State &state)
     auto root = loadCorpus(static_cast<int>(state.range(0)), CORPUS_MESSAGES);
     if (!root)
     {
-        state.SkipWithError("JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
+        state.SkipWithError(
+            "JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
         return;
     }
     CorpusBench bench;
@@ -193,7 +193,8 @@ void BM_Baseline_ParseAndBuild(benchmark::State &state)
     auto root = loadCorpus(static_cast<int>(state.range(0)), CORPUS_MESSAGES);
     if (!root)
     {
-        state.SkipWithError("JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
+        state.SkipWithError(
+            "JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
         return;
     }
     CorpusBench bench;
@@ -214,7 +215,8 @@ void BM_Baseline_Layout(benchmark::State &state)
     auto root = loadCorpus(static_cast<int>(state.range(0)), CORPUS_MESSAGES);
     if (!root)
     {
-        state.SkipWithError("JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
+        state.SkipWithError(
+            "JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
         return;
     }
     CorpusBench bench;
@@ -240,7 +242,8 @@ void BM_Baseline_RelayoutScreen(benchmark::State &state)
     auto root = loadCorpus(50, CORPUS_MESSAGES);
     if (!root)
     {
-        state.SkipWithError("JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
+        state.SkipWithError(
+            "JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
         return;
     }
     CorpusBench bench;
@@ -275,7 +278,8 @@ void BM_Baseline_Paint(benchmark::State &state)
     auto root = loadCorpus(static_cast<int>(state.range(0)), 200);
     if (!root)
     {
-        state.SkipWithError("JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
+        state.SkipWithError(
+            "JILCHAT_BENCH_CORPUS_DIR not set or corpus missing");
         return;
     }
     CorpusBench bench;
@@ -288,7 +292,8 @@ void BM_Baseline_Paint(benchmark::State &state)
         layouts.back()->layout(bench.layoutContext(*msg, LAYOUT_WIDTH), false);
     }
 
-    QImage target(LAYOUT_WIDTH, PAINT_HEIGHT, QImage::Format_ARGB32_Premultiplied);
+    QImage target(LAYOUT_WIDTH, PAINT_HEIGHT,
+                  QImage::Format_ARGB32_Premultiplied);
     Selection selection;
     MessagePreferences prefs;
     size_t painted = 0;
@@ -357,7 +362,8 @@ void decodeImages(benchmark::State &state, const QString &pattern)
             QBuffer buf(&blob);
             buf.open(QIODevice::ReadOnly);
             QImageReader reader(&buf);
-            auto parsed = chatterino::detail::readFrames(reader, Url{u"bench"_s});
+            auto parsed =
+                chatterino::detail::readFrames(reader, Url{u"bench"_s});
             frames += parsed.size();
             bytes += blob.size();
             benchmark::DoNotOptimize(parsed);
@@ -420,15 +426,37 @@ void BM_Baseline_PaintNametag(benchmark::State &state)
 
 }  // namespace
 
-BENCHMARK(BM_Baseline_IrcParse)->Arg(0)->Arg(50)->Arg(100)->Unit(benchmark::kMicrosecond);
+BENCHMARK(BM_Baseline_IrcParse)
+    ->Arg(0)
+    ->Arg(50)
+    ->Arg(100)
+    ->Unit(benchmark::kMicrosecond);
 BENCHMARK(BM_Baseline_ParseAndBuild)
-    ->Arg(0)->Arg(25)->Arg(50)->Arg(100)
+    ->Arg(0)
+    ->Arg(25)
+    ->Arg(50)
+    ->Arg(100)
     ->Unit(benchmark::kMillisecond);
-BENCHMARK(BM_Baseline_Layout)->Arg(0)->Arg(50)->Arg(100)->Unit(benchmark::kMillisecond);
-BENCHMARK(BM_Baseline_RelayoutScreen)->Arg(25)->Arg(60)->Arg(150)->Unit(benchmark::kMicrosecond);
-BENCHMARK(BM_Baseline_Paint)->Arg(0)->Arg(50)->Arg(100)->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_Baseline_Layout)
+    ->Arg(0)
+    ->Arg(50)
+    ->Arg(100)
+    ->Unit(benchmark::kMillisecond);
+BENCHMARK(BM_Baseline_RelayoutScreen)
+    ->Arg(25)
+    ->Arg(60)
+    ->Arg(150)
+    ->Unit(benchmark::kMicrosecond);
+BENCHMARK(BM_Baseline_Paint)
+    ->Arg(0)
+    ->Arg(50)
+    ->Arg(100)
+    ->Unit(benchmark::kMillisecond);
 BENCHMARK(BM_Baseline_DecodeStatic)->Unit(benchmark::kMillisecond);
 BENCHMARK(BM_Baseline_DecodeAnimated)->Unit(benchmark::kMillisecond);
 BENCHMARK(BM_Baseline_PaintNametag)
-    ->Args({0, 0})->Args({0, 1})->Args({1, 0})->Args({1, 1})
+    ->Args({0, 0})
+    ->Args({0, 1})
+    ->Args({1, 0})
+    ->Args({1, 1})
     ->Unit(benchmark::kMicrosecond);

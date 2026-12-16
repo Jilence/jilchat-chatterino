@@ -4,13 +4,12 @@
 
 #include "messages/layouts/MessageLayout.hpp"
 
-#include "messages/layouts/MessagePaintRecorder.hpp"
-
 #include "Application.hpp"
 #include "controllers/highlights/types/AutomodCaughtHighlight.hpp"
 #include "messages/layouts/MessageLayoutContainer.hpp"
 #include "messages/layouts/MessageLayoutContext.hpp"
 #include "messages/layouts/MessageLayoutElement.hpp"
+#include "messages/layouts/MessagePaintRecorder.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageElement.hpp"
 #include "messages/Selection.hpp"
@@ -712,7 +711,7 @@ void MessageLayout::paintBufferContent(QPainter &painter, QSize pixels,
         const qreal reach =
             ((blurRadius * 3) + std::abs(ctx.messageShadowOffset.x()) + 4) *
             static_cast<qreal>(this->scale_);
-                const auto shadowWidth = std::max(
+        const auto shadowWidth = std::max(
             1, std::min(
                    pixels.width(),
                    static_cast<int>(std::ceil(
@@ -802,8 +801,8 @@ void MessageLayout::paintBufferContent(QPainter &painter, QSize pixels,
 #ifdef FOURTF
 
     painter.setPen(QColor(255, 0, 0));
-    painter.drawRect(bufferRect.x(), bufferRect.y(),
-                     bufferRect.width() - 1, bufferRect.height() - 1);
+    painter.drawRect(bufferRect.x(), bufferRect.y(), bufferRect.width() - 1,
+                     bufferRect.height() - 1);
 
     QTextOption option;
     option.setAlignment(Qt::AlignRight | Qt::AlignTop);
