@@ -2969,6 +2969,12 @@ void TwitchBadgePickerDialog::rebuildEventBadges()
             missing.push_back(b);
     }
 
+    // The one that ends next first; coming ones by start, then end
+    std::ranges::stable_sort(missing, {}, &EventBadge::endAt);
+    std::ranges::stable_sort(comingSoon, [](const auto &a, const auto &b) {
+        return std::tie(a.startAt, a.endAt) < std::tie(b.startAt, b.endAt);
+    });
+
     auto makeTile = [&](const EventBadge &badge, bool showPriceLabel,
                         QWidget *parent) -> QWidget * {
         GqlBadge gql;
