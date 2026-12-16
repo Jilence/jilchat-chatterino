@@ -1776,11 +1776,15 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
     std::optional<QPixmap> textureFrame;
     if (this->texture_)
     {
-        const auto &source =
-            animate && this->animated() ? this->texture_ : this->stillTexture_;
-        if (source)
+        // With animated paints on, the full texture is loaded: only then is it
+        // known whether it has several frames. The still shows meanwhile.
+        if (animate)
         {
-            textureFrame = source->pixmapOrLoad();
+            textureFrame = this->texture_->pixmapOrLoad();
+        }
+        if ((!textureFrame || textureFrame->isNull()) && this->stillTexture_)
+        {
+            textureFrame = this->stillTexture_->pixmapOrLoad();
         }
     }
     const bool baked = textureFrame && !textureFrame->isNull();
@@ -2834,6 +2838,11 @@ bool JiltvPaint::animated() const
         return look->animated();
     }
     if (this->hasTracks_ || (this->texture_ && !this->loops_.empty()))
+    {
+        return true;
+    }
+    // A texture the server baked with several frames, e.g. of a 3D scene
+    if (this->texture_ && this->texture_->animated())
     {
         return true;
     }
