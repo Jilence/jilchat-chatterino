@@ -14,9 +14,9 @@
 #include <QEvent>
 #include <QGuiApplication>
 #include <QHash>
+#include <QPaintEngine>
 #include <QPainter>
 #include <QPainterPath>
-#include <QPaintEngine>
 #include <QPaintEvent>
 #include <QPointer>
 #include <QSet>
@@ -139,8 +139,10 @@ struct Atlases {
         this->releaseEngines();
         this->imagePacking = jiltv::AtlasPacking(JR_INITIAL_SIDE);
         this->images.clear();
-        jr_texture_resize(JR_TEX_GLYPHS, JR_INITIAL_SIDE, JR_INITIAL_SIDE, false);
-        jr_texture_resize(JR_TEX_IMAGES, JR_INITIAL_SIDE, JR_INITIAL_SIDE, false);
+        jr_texture_resize(JR_TEX_GLYPHS, JR_INITIAL_SIDE, JR_INITIAL_SIDE,
+                          false);
+        jr_texture_resize(JR_TEX_IMAGES, JR_INITIAL_SIDE, JR_INITIAL_SIDE,
+                          false);
         ++this->generation;
         this->staticFull = false;
         DebugCount::increase(DebugObject::WgpuAtlasResets);
@@ -151,7 +153,8 @@ struct Atlases {
         this->pages.clear();
         this->frames.clear();
         this->frameSide = JR_INITIAL_SIDE;
-        jr_texture_resize(JR_TEX_FRAMES, JR_INITIAL_SIDE, JR_INITIAL_SIDE, false);
+        jr_texture_resize(JR_TEX_FRAMES, JR_INITIAL_SIDE, JR_INITIAL_SIDE,
+                          false);
         this->framesFull = false;
         DebugCount::increase(DebugObject::WgpuAtlasResets);
     }
@@ -170,8 +173,8 @@ struct Atlases {
         {
             const auto *src = reinterpret_cast<const quint32 *>(
                 image.constScanLine(std::clamp(y, 0, h - 1)));
-            auto *dst = reinterpret_cast<quint32 *>(
-                out.scanLine(y + IMAGE_PADDING));
+            auto *dst =
+                reinterpret_cast<quint32 *>(out.scanLine(y + IMAGE_PADDING));
             for (int x = 0; x < IMAGE_PADDING; ++x)
             {
                 dst[x] = src[0];
@@ -192,9 +195,8 @@ struct Atlases {
             if (auto rect = packing.insert(size))
                 return rect;
             const int side = packing.side() * 2;
-            if (side > maxSide ||
-                !jr_texture_resize(texture, uint32_t(side), uint32_t(side),
-                                   true))
+            if (side > maxSide || !jr_texture_resize(texture, uint32_t(side),
+                                                     uint32_t(side), true))
                 return std::nullopt;
             packing.grow(side);
             DebugCount::increase(DebugObject::WgpuAtlasGrowths);
@@ -211,8 +213,8 @@ struct Atlases {
         const int perRow = this->frameSide / FRAME_PAGE;
         if (int(this->pages.size()) >= perRow * perRow)
         {
-            auto lru = std::ranges::min_element(this->pages, {},
-                                                &FramePage::lastUsed);
+            auto lru =
+                std::ranges::min_element(this->pages, {}, &FramePage::lastUsed);
             const bool running =
                 lru->lastUsed + THRASH_FRAMES >= this->frameNumber;
             if (running && this->frameSide < JR_IMAGE_SIDE &&
@@ -294,24 +296,25 @@ struct Atlases {
         }
         const QSize paddedSize =
             source.size() + QSize(2 * IMAGE_PADDING, 2 * IMAGE_PADDING);
-        const auto rect =
-            keep ? insertGrowing(this->imagePacking, JR_TEX_IMAGES,
-                                 JR_IMAGE_SIDE, paddedSize)
-                 : this->framePlace(key, paddedSize);
+        const auto rect = keep
+                              ? insertGrowing(this->imagePacking, JR_TEX_IMAGES,
+                                              JR_IMAGE_SIDE, paddedSize)
+                              : this->framePlace(key, paddedSize);
         if (!rect)
         {
             (keep ? this->staticFull : this->framesFull) = true;
             return std::nullopt;
         }
         const QImage up = padded(source);
-        jr_upload(keep ? JR_TEX_IMAGES : JR_TEX_FRAMES,
-                  uint32_t(rect->x()), uint32_t(rect->y()),
-                  uint32_t(up.width()), uint32_t(up.height()),
-                  uint32_t(up.bytesPerLine()), up.constBits());
+        jr_upload(keep ? JR_TEX_IMAGES : JR_TEX_FRAMES, uint32_t(rect->x()),
+                  uint32_t(rect->y()), uint32_t(up.width()),
+                  uint32_t(up.height()), uint32_t(up.bytesPerLine()),
+                  up.constBits());
         DebugCount::increase(DebugObject::WgpuUploadBytes,
                              up.width() * up.height() * 4);
-        const QRect inner(rect->topLeft() + QPoint(IMAGE_PADDING, IMAGE_PADDING),
-                          source.size());
+        const QRect inner(
+            rect->topLeft() + QPoint(IMAGE_PADDING, IMAGE_PADDING),
+            source.size());
         if (keep)
             this->images.insert(key, inner);
         return inner;
@@ -349,8 +352,9 @@ struct Atlases {
             if (!bitmap.isNull())
             {
                 const auto key64 = qint64(qHash(key)) | (qint64(1) << 62);
-                const auto rect =
-                    this->image(true, key64, [&] { return bitmap; });
+                const auto rect = this->image(true, key64, [&] {
+                    return bitmap;
+                });
                 if (!rect)
                 {
                     return std::nullopt;
@@ -410,8 +414,9 @@ struct Atlases {
                       bytes.data());
             DebugCount::increase(DebugObject::WgpuUploadBytes,
                                  qint64(bytes.size()));
-            slot.rect = QRect(rect->topLeft() + QPoint(GLYPH_PADDING, GLYPH_PADDING),
-                              QSize(w, h));
+            slot.rect =
+                QRect(rect->topLeft() + QPoint(GLYPH_PADDING, GLYPH_PADDING),
+                      QSize(w, h));
         }
         this->glyphs.insert(key, slot);
         return slot;
@@ -559,8 +564,7 @@ public:
         const auto transform = state->transform();
         const bool solid = brush.style() == Qt::SolidPattern;
         if (transform.type() <= QTransform::TxScale &&
-            (solid || brush.style() == Qt::NoBrush) &&
-            pen.style() == Qt::NoPen)
+            (solid || brush.style() == Qt::NoBrush) && pen.style() == Qt::NoPen)
         {
             if (!solid)
                 return;
@@ -595,33 +599,30 @@ public:
                 const qreal width = pen.widthF() <= 0 ? 1 : pen.widthF();
                 const auto a = transform.map(line.p1());
                 const auto b = transform.map(line.p2());
-                const qreal w = pen.isCosmetic() ? width
-                                                 : width * transform.m11();
+                const qreal w =
+                    pen.isCosmetic() ? width : width * transform.m11();
                 QRectF rect;
                 if (line.y1() == line.y2())
                 {
                     const qreal extend =
                         pen.capStyle() == Qt::SquareCap ? w / 2 : 0;
-                    rect = QRectF(QPointF(std::min(a.x(), b.x()) - extend,
-                                          a.y() - w / 2),
-                                  QPointF(std::max(a.x(), b.x()) + extend +
-                                              (pen.capStyle() ==
-                                                       Qt::FlatCap
-                                                   ? 0
-                                                   : 0),
-                                          a.y() + w / 2));
+                    rect = QRectF(
+                        QPointF(std::min(a.x(), b.x()) - extend, a.y() - w / 2),
+                        QPointF(std::max(a.x(), b.x()) + extend +
+                                    (pen.capStyle() == Qt::FlatCap ? 0 : 0),
+                                a.y() + w / 2));
                 }
                 else
                 {
                     const qreal extend =
                         pen.capStyle() == Qt::SquareCap ? w / 2 : 0;
-                    rect = QRectF(QPointF(a.x() - w / 2,
-                                          std::min(a.y(), b.y()) - extend),
-                                  QPointF(a.x() + w / 2,
-                                          std::max(a.y(), b.y()) + extend));
+                    rect = QRectF(
+                        QPointF(a.x() - w / 2, std::min(a.y(), b.y()) - extend),
+                        QPointF(a.x() + w / 2,
+                                std::max(a.y(), b.y()) + extend));
                 }
-                this->solidRect(rect, premultiplied(pen.color(),
-                                                    state->opacity()));
+                this->solidRect(rect,
+                                premultiplied(pen.color(), state->opacity()));
                 continue;
             }
             QPainterPath path(line.p1());
@@ -664,14 +665,17 @@ public:
             {
                 if (this->decoration(destination, frame))
                     return;
-                this->image(destination, jiltv::emulateGpuFrame(*frame),
-                            source, pixmap.cacheKey() ^ (qint64(1) << 61),
-                            true);
+                this->image(destination, jiltv::emulateGpuFrame(*frame), source,
+                            pixmap.cacheKey() ^ (qint64(1) << 61), true);
                 return;
             }
         }
-        this->image(destination, pixmap.cacheKey(), source,
-                    [&] { return pixmap.toImage(); }, pixmap.size());
+        this->image(
+            destination, pixmap.cacheKey(), source,
+            [&] {
+                return pixmap.toImage();
+            },
+            pixmap.size());
     }
 
     void drawImage(const QRectF &destination, const QImage &pixels,
@@ -679,8 +683,12 @@ public:
     {
         if (pixels.isNull())
             return;
-        this->image(destination, pixels.cacheKey(), source,
-                    [&] { return pixels; }, pixels.size());
+        this->image(
+            destination, pixels.cacheKey(), source,
+            [&] {
+                return pixels;
+            },
+            pixels.size());
     }
 
     void drawTextItem(const QPointF &position, const QTextItem &item) override
@@ -740,9 +748,10 @@ public:
             instance.uv[3] = uint16_t(slot->rect.top() + slot->rect.height());
             if (slot->color)
             {
-                const auto a = uint8_t(qBound(
-                    0, qRound(state->opacity() * 255), 255));
-                std::memcpy(instance.color, std::array<uint8_t, 4>{a, a, a, a}.data(), 4);
+                const auto a =
+                    uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
+                std::memcpy(instance.color,
+                            std::array<uint8_t, 4>{a, a, a, a}.data(), 4);
                 this->emit(instance, JR_KIND_IMAGE | NEAREST_BIT);
             }
             else
@@ -859,11 +868,10 @@ private:
             path.addRect(destination);
             QImage image = pixels();
             QBrush brush(image);
-            brush.setTransform(QTransform::fromTranslate(destination.x(),
-                                                         destination.y())
-                                   .scale(destination.width() / source.width(),
-                                          destination.height() /
-                                              source.height()));
+            brush.setTransform(
+                QTransform::fromTranslate(destination.x(), destination.y())
+                    .scale(destination.width() / source.width(),
+                           destination.height() / source.height()));
             this->rasterized(path, Qt::NoPen, brush);
             return;
         }
@@ -895,13 +903,12 @@ private:
         instance.uv[1] = uint16_t(slot->top() + qRound(src.top()));
         instance.uv[2] = uint16_t(slot->left() + qRound(src.right()));
         instance.uv[3] = uint16_t(slot->top() + qRound(src.bottom()));
-        const auto a =
-            uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
+        const auto a = uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
         instance.color[0] = instance.color[1] = instance.color[2] =
             instance.color[3] = a;
         uint32_t kind = keep ? JR_KIND_IMAGE : JR_KIND_FRAME;
-        const bool smooth = (state->renderHints() &
-                             QPainter::SmoothPixmapTransform) != 0;
+        const bool smooth =
+            (state->renderHints() & QPainter::SmoothPixmapTransform) != 0;
         if (oneToOne || !smooth)
             kind |= NEAREST_BIT;
         this->emit(instance, kind);
@@ -910,8 +917,12 @@ private:
     void image(const QRectF &destination, const QImage &pixels,
                const QRectF &source, qint64 key, bool)
     {
-        this->image(destination, key, source, [&] { return pixels; },
-                    pixels.size());
+        this->image(
+            destination, key, source,
+            [&] {
+                return pixels;
+            },
+            pixels.size());
     }
 
     bool decoration(const QRectF &destination,
@@ -936,8 +947,7 @@ private:
         instance.rect[2] = float(x + crop.width());
         instance.rect[3] = float(y + crop.height());
         instance.uv[0] = uint16_t(*job);
-        const auto a =
-            uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
+        const auto a = uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
         instance.color[0] = instance.color[1] = instance.color[2] =
             instance.color[3] = a;
         this->emit(instance, JR_KIND_DECORATION);
@@ -955,10 +965,11 @@ private:
         QRectF bounds = transform.map(path).boundingRect();
         if (pen.style() != Qt::NoPen)
         {
-            const qreal w = (pen.widthF() <= 0 ? 1 : pen.widthF()) *
-                            (pen.isCosmetic() ? 1 : std::max(
-                                                        std::abs(transform.m11()),
-                                                        std::abs(transform.m22())));
+            const qreal w =
+                (pen.widthF() <= 0 ? 1 : pen.widthF()) *
+                (pen.isCosmetic() ? 1
+                                  : std::max(std::abs(transform.m11()),
+                                             std::abs(transform.m22())));
             bounds.adjust(-w - 1, -w - 1, w + 1, w + 1);
         }
         const QRect area = bounds.toAlignedRect();
@@ -1003,8 +1014,7 @@ private:
         instance.uv[1] = uint16_t(slot->top());
         instance.uv[2] = uint16_t(slot->left() + slot->width());
         instance.uv[3] = uint16_t(slot->top() + slot->height());
-        const auto a =
-            uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
+        const auto a = uint8_t(qBound(0, qRound(state->opacity() * 255), 255));
         instance.color[0] = instance.color[1] = instance.color[2] =
             instance.color[3] = a;
         this->emit(instance,
@@ -1205,8 +1215,8 @@ WgpuChatSurface::WgpuChatSurface(QWidget *parent,
     this->setGeometry(parent->rect());
     // siblings painted over the chat (scrollbar, overlays) need their own
     // native windows to stay above the surface
-    for (auto *child : parent->findChildren<QWidget *>(
-             Qt::FindDirectChildrenOnly))
+    for (auto *child :
+         parent->findChildren<QWidget *>(Qt::FindDirectChildrenOnly))
     {
         if (child != this && !child->isWindow())
         {
@@ -1237,8 +1247,8 @@ bool WgpuChatSurface::eventFilter(QObject *watched, QEvent *event)
     if (watched == this->parentWidget() &&
         event->type() == QEvent::ChildPolished)
     {
-        auto *child = qobject_cast<QWidget *>(
-            static_cast<QChildEvent *>(event)->child());
+        auto *child =
+            qobject_cast<QWidget *>(static_cast<QChildEvent *>(event)->child());
         if (child != nullptr && child != this && !child->isWindow() &&
             !child->testAttribute(Qt::WA_NativeWindow))
         {
@@ -1292,16 +1302,16 @@ bool WgpuChatSurface::ensureSurface()
     {
         kind = JR_WINDOW_XLIB;
 #if QT_CONFIG(xcb)
-        if (auto *x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>())
+        if (auto *x11 =
+                qGuiApp->nativeInterface<QNativeInterface::QX11Application>())
         {
             display = x11->display();
         }
 #endif
     }
-    d_->surface = jr_surface_create(
-        kind, reinterpret_cast<void *>(id), display,
-        uint32_t(std::max(1, d_->pixels.width())),
-        uint32_t(std::max(1, d_->pixels.height())));
+    d_->surface = jr_surface_create(kind, reinterpret_cast<void *>(id), display,
+                                    uint32_t(std::max(1, d_->pixels.width())),
+                                    uint32_t(std::max(1, d_->pixels.height())));
     if (d_->surface == nullptr)
     {
         d_->broken = true;
@@ -1327,7 +1337,8 @@ void WgpuChatSurface::render()
                           uint32_t(std::max(1, pixels.height())));
     }
     recordFrame(d_->frame, this->size(), dpr, d_->draw);
-    DebugCount::increase(DebugObject::WgpuRecordUs, timer.nsecsElapsed() / 1000);
+    DebugCount::increase(DebugObject::WgpuRecordUs,
+                         timer.nsecsElapsed() / 1000);
     QElapsedTimer present;
     present.start();
     const float clear[4] = {0, 0, 0, 1};
@@ -1336,7 +1347,8 @@ void WgpuChatSurface::render()
         uint32_t(d_->frame.instances.size()), d_->frame.batches.data(),
         uint32_t(d_->frame.batches.size()), d_->frame.clips.data(),
         uint32_t(d_->frame.clips.size() / 4), clear);
-    DebugCount::increase(DebugObject::WgpuPresentUs, present.nsecsElapsed() / 1000);
+    DebugCount::increase(DebugObject::WgpuPresentUs,
+                         present.nsecsElapsed() / 1000);
     if (result == 1)
         DebugCount::increase(DebugObject::WgpuSkippedFrames);
     DebugCount::increase(DebugObject::ChatSurfacePaints);
@@ -1380,12 +1392,12 @@ QImage WgpuChatSurface::renderOffscreen(
     const QSize pixels = (QSizeF(logicalSize) * dpr).toSize();
     QImage out(pixels, QImage::Format_ARGB32_Premultiplied);
     const float clear[4] = {0, 0, 0, 0};
-    if (!jr_render_offscreen(uint32_t(pixels.width()), uint32_t(pixels.height()),
-                             frame.instances.data(),
-                             uint32_t(frame.instances.size()),
-                             frame.batches.data(), uint32_t(frame.batches.size()),
-                             frame.clips.data(), uint32_t(frame.clips.size() / 4),
-                             clear, out.bits()))
+    if (!jr_render_offscreen(
+            uint32_t(pixels.width()), uint32_t(pixels.height()),
+            frame.instances.data(), uint32_t(frame.instances.size()),
+            frame.batches.data(), uint32_t(frame.batches.size()),
+            frame.clips.data(), uint32_t(frame.clips.size() / 4), clear,
+            out.bits()))
     {
         return {};
     }

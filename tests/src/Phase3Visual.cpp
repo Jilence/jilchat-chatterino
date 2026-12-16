@@ -279,9 +279,10 @@ TEST(Phase3Visual, AnimatedDocumentsReuseOnlyUnchangedGradientLayers)
         {"keys", QJsonArray{QJsonObject{{"t", 0}, {"v", "#ff00aa88"}},
                             QJsonObject{{"t", 1}, {"v", "#ff00aa88"}}}}}};
     auto tracks = doc["tracks"].toArray();
-    tracks.append(QJsonObject{{"target", "layer:base:angle"},
-        {"keys", QJsonArray{QJsonObject{{"t", 0}, {"v", 37}},
-                            QJsonObject{{"t", 1}, {"v", 37}}}}});
+    tracks.append(
+        QJsonObject{{"target", "layer:base:angle"},
+                    {"keys", QJsonArray{QJsonObject{{"t", 0}, {"v", 37}},
+                                        QJsonObject{{"t", 1}, {"v", 37}}}}});
     doc["tracks"] = tracks;
     Phase2JiltvPaint reference(QStringLiteral("animated-ref"), {}, doc, {});
     JiltvPaint optimized(QStringLiteral("animated-opt"), {}, doc, {});

@@ -29,7 +29,8 @@ const bool USE_RUST = pickRust();
 
 struct Cache {
     std::mutex mutex;
-    std::unordered_map<const EmoteMap *, std::shared_ptr<const JiltvEmoteLookup>>
+    std::unordered_map<const EmoteMap *,
+                       std::shared_ptr<const JiltvEmoteLookup>>
         entries;
     size_t insertsSincePurge = 0;
 };
@@ -101,13 +102,14 @@ JiltvEmoteLookup::JiltvEmoteLookup(std::shared_ptr<const EmoteMap> map)
     offsets.reserve(this->map_->size() + 1);
     for (const auto &[name, emote] : *this->map_)
     {
-        const auto *utf16 = reinterpret_cast<const uint16_t *>(name.string.utf16());
+        const auto *utf16 =
+            reinterpret_cast<const uint16_t *>(name.string.utf16());
         names.insert(names.end(), utf16, utf16 + name.string.size());
         offsets.push_back(static_cast<uint32_t>(names.size()));
         this->byId_.push_back(emote);
     }
-    this->index_ = jiltv_emote_index_new(names.data(), offsets.data(),
-                                         this->byId_.size());
+    this->index_ =
+        jiltv_emote_index_new(names.data(), offsets.data(), this->byId_.size());
 #endif
 }
 
@@ -124,7 +126,8 @@ EmotePtr JiltvEmoteLookup::find(EmoteNameView name) const
     if (this->index_ != nullptr)
     {
         const auto id = jiltv_emote_index_find(
-            this->index_, reinterpret_cast<const uint16_t *>(name.string.utf16()),
+            this->index_,
+            reinterpret_cast<const uint16_t *>(name.string.utf16()),
             static_cast<size_t>(name.string.size()));
         return id < 0 ? nullptr : this->byId_[static_cast<size_t>(id)];
     }

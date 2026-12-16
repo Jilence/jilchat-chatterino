@@ -25,7 +25,13 @@ inline constexpr int GPU_MAX_LAYERS = 6;
 inline constexpr int GPU_MAX_ROWS = 320;
 inline constexpr int GPU_SMOOTH_DELTA = 2;
 
-enum class GpuKind : int { Still = 0, Solid = 1, Linear = 2, Radial = 3, Conic = 4 };
+enum class GpuKind : int {
+    Still = 0,
+    Solid = 1,
+    Linear = 2,
+    Radial = 3,
+    Conic = 4
+};
 enum class GpuBlend : int { SourceOver = 0, Multiply = 1, Screen = 2 };
 
 struct GpuLayer {

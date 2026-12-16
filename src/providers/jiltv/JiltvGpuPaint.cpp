@@ -274,7 +274,8 @@ GpuDecorationPlanner::GpuDecorationPlanner(int staticsSide, int lutRows,
     : staticsSide_(staticsSide)
     , lutRows_(lutRows)
     , maxJobs_(maxJobs)
-    , packing_(std::make_unique<GpuPacking>(GpuPacking{AtlasPacking(staticsSide)}))
+    , packing_(
+          std::make_unique<GpuPacking>(GpuPacking{AtlasPacking(staticsSide)}))
 {
 }
 
@@ -301,9 +302,9 @@ const GpuDecorationPlanner::Placed *GpuDecorationPlanner::place(
         return &*it;
     }
     const int width = std::max(name->crop.width(), name->fillSize.width());
-    const int height = 2 * name->crop.height() +
-                       name->fillSize.height() *
-                           static_cast<int>(2 + name->stills.size());
+    const int height =
+        2 * name->crop.height() +
+        name->fillSize.height() * static_cast<int>(2 + name->stills.size());
     const int rows = name->luts.height();
     if (lutsUsed_ + rows > lutRows_)
     {
@@ -430,8 +431,8 @@ void GpuDecorationPlanner::writeParams(std::vector<float> &out) const
             set(base + 3, l.geometry[4], l.geometry[5], 0, 0);
             for (size_t y = 0; y < l.rows.size(); ++y)
             {
-                const auto index = static_cast<int>(i) * GPU_MAX_ROWS +
-                                   static_cast<int>(y);
+                const auto index =
+                    static_cast<int>(i) * GPU_MAX_ROWS + static_cast<int>(y);
                 row[(GPU_ROWS_TEXEL + index / 4) * 4 + index % 4] =
                     float(l.rows[y]);
             }

@@ -297,7 +297,8 @@ private:
     /// One table per definition, shared by every name. Exact input equality
     /// also permits animated transforms/opacity without recalculating colors.
     /// Color/stop changes replace the table; frame history is never retained.
-    mutable std::unordered_map<const jiltv::Layer *, GradientTable> gradientStops_;
+    mutable std::unordered_map<const jiltv::Layer *, GradientTable>
+        gradientStops_;
     /// Tells this paint's pictures apart from those of other paints (and of
     /// an earlier paint with the same id) in the shared cache.
     QString cacheId_;

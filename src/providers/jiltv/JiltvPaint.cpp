@@ -4,11 +4,10 @@
 
 #include "providers/jiltv/JiltvPaint.hpp"
 
-#include "providers/jiltv/JiltvGpuPaint.hpp"
-#include "providers/jiltv/JiltvTexture.hpp"
-
 #include "Application.hpp"
 #include "messages/Image.hpp"
+#include "providers/jiltv/JiltvGpuPaint.hpp"
+#include "providers/jiltv/JiltvTexture.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "util/AnimatedPaintTick.hpp"
@@ -1157,14 +1156,16 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
     }
     if (!textureUrl.isEmpty())
     {
-        this->texture_ = Image::fromAutoscaledUrl(Url{textureUrl}, 128, Image::Source::Jiltv);
+        this->texture_ = Image::fromAutoscaledUrl(Url{textureUrl}, 128,
+                                                  Image::Source::Jiltv);
         this->texture_->setFrameCacheLifetime(std::chrono::seconds(30));
         // In phase with the shadows and stroke, which move with
         // animatedPaintTick(), not with the GIF timer
         this->texture_->usePaintClock();
         if (!stillUrl.isEmpty())
         {
-            this->stillTexture_ = Image::fromAutoscaledUrl(Url{stillUrl}, 128, Image::Source::Jiltv);
+            this->stillTexture_ = Image::fromAutoscaledUrl(
+                Url{stillUrl}, 128, Image::Source::Jiltv);
             this->stillTexture_->setFrameCacheLifetime(
                 std::chrono::seconds(30));
         }
@@ -1212,7 +1213,8 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
             // Shader loops are backgrounds for a single line of text. Keep
             // their decoded frames at chat resolution, preserving aspect ratio.
             auto loop = Image::fromAutoscaledUrl(
-                Url{cdn + u"/paints/"_s + l.asset + u".webp"_s}, 128, Image::Source::Jiltv);
+                Url{cdn + u"/paints/"_s + l.asset + u".webp"_s}, 128,
+                Image::Source::Jiltv);
             loop->setFrameCacheLifetime(std::chrono::seconds(30));
             this->loops_[l.id] = std::move(loop);
         }
@@ -1220,9 +1222,8 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
 
     const auto &d = this->doc_;
     this->gpuEligible_ =
-        this->texture_ == nullptr && this->loops_.empty() &&
-        d.tileWidth <= 0 && d.hue == 0 && d.saturate == 1 &&
-        d.brightness == 1 &&
+        this->texture_ == nullptr && this->loops_.empty() && d.tileWidth <= 0 &&
+        d.hue == 0 && d.saturate == 1 && d.brightness == 1 &&
         std::ranges::all_of(d.tracks, [&d](const Track &track) {
             if (track.target == u"paint:rotation")
             {
@@ -1282,13 +1283,12 @@ JiltvPaint::LayerFill JiltvPaint::gradientFill(const Layer &l, const Doc &doc,
     const bool cacheable = definition != nullptr;
     const auto cached = cacheable ? this->gradientStops_.find(definition)
                                   : this->gradientStops_.end();
-    const bool cacheHit = cached != this->gradientStops_.end() &&
-                          cached->second.inputs == l.stops &&
-                          cached->second.space == l.space &&
-                          cached->second.repeat == l.repeat &&
-                          cached->second.longerHue == l.longerHue &&
-                          cached->second.scale == l.scale &&
-                          cached->second.offset == l.offset;
+    const bool cacheHit =
+        cached != this->gradientStops_.end() &&
+        cached->second.inputs == l.stops && cached->second.space == l.space &&
+        cached->second.repeat == l.repeat &&
+        cached->second.longerHue == l.longerHue &&
+        cached->second.scale == l.scale && cached->second.offset == l.offset;
     const auto rememberStops = [&](QGradientStops stops) {
         // Bound definition caching, without changing any rendering when
         // a document is unusually large. Qt shares the stop array on copy.
@@ -1298,8 +1298,8 @@ JiltvPaint::LayerFill JiltvPaint::gradientFill(const Layer &l, const Doc &doc,
             stops.size() <= 512 && l.stops.size() <= 512)
             this->gradientStops_.insert_or_assign(
                 definition,
-                GradientTable{l.stops, l.space, l.repeat, l.longerHue,
-                              l.scale, l.offset, stops});
+                GradientTable{l.stops, l.space, l.repeat, l.longerHue, l.scale,
+                              l.offset, stops});
         return stops;
     };
     const auto stops = placedStops(l);
@@ -1319,30 +1319,24 @@ JiltvPaint::LayerFill JiltvPaint::gradientFill(const Layer &l, const Doc &doc,
         const auto [start, d, len] = linearLine(angle);
         QLinearGradient g(start + (d * (len * first / 100)),
                           start + (d * (len * last / 100)));
-        g.setStops(cacheHit
-                       ? cached->second.stops
-                       : rememberStops(qtStops(stops, first, last, l)));
-        g.setSpread(repeat ? QGradient::RepeatSpread
-                           : QGradient::PadSpread);
+        g.setStops(cacheHit ? cached->second.stops
+                            : rememberStops(qtStops(stops, first, last, l)));
+        g.setSpread(repeat ? QGradient::RepeatSpread : QGradient::PadSpread);
         return {.brush = QBrush(g)};
     }
     else if (l.kind == u"radial")
     {
         // A circle of radius 1 in a space stretched to the ellipse.
         const double from = std::max(0.0, first);
-        QRadialGradient g(QPointF(0, 0), last / 100, QPointF(0, 0),
-                          from / 100);
-        g.setStops(cacheHit
-                       ? cached->second.stops
-                       : rememberStops(qtStops(stops, from, last, l)));
-        g.setSpread(repeat ? QGradient::RepeatSpread
-                           : QGradient::PadSpread);
+        QRadialGradient g(QPointF(0, 0), last / 100, QPointF(0, 0), from / 100);
+        g.setStops(cacheHit ? cached->second.stops
+                            : rememberStops(qtStops(stops, from, last, l)));
+        g.setSpread(repeat ? QGradient::RepeatSpread : QGradient::PadSpread);
         QBrush brush(g);
         QTransform t;
         const auto c = center();
         t.translate(c.x(), c.y());
-        t.scale(std::max(1e-3, w * l.rx / 100),
-                std::max(1e-3, h * l.ry / 100));
+        t.scale(std::max(1e-3, w * l.rx / 100), std::max(1e-3, h * l.ry / 100));
         brush.setTransform(t);
         return {.brush = brush};
     }
@@ -1368,8 +1362,7 @@ JiltvPaint::LayerFill JiltvPaint::gradientFill(const Layer &l, const Doc &doc,
             if (repeat)
             {
                 q = first +
-                    std::fmod(std::fmod(pos - first, period) + period,
-                              period);
+                    std::fmod(std::fmod(pos - first, period) + period, period);
             }
             turn.push_back({pos, colorAt(stops, q, mixes)});
         }
@@ -1882,7 +1875,8 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
     const double advance = metrics.horizontalAdvance(nametag);
     const QRectF nameBox(
         textRect.left(), textRect.top(),
-        std::max(advance, std::ceil(metrics.tightBoundingRect(nametag).right())),
+        std::max(advance,
+                 std::ceil(metrics.tightBoundingRect(nametag).right())),
         textRect.height());
     const double cssPx = scale * dpr;  // device pixels per CSS pixel
     const QSize fillSize = (nameBox.size() * dpr).toSize().expandedTo({1, 1});
@@ -2435,15 +2429,15 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
         std::max<qint64>(1, (durationMs * ANIMATED_PAINT_FPS + 500) / 1000);
     const qint64 step = animatedPaintTick() % framesPerLoop;
     // same key as layers(): its NameState is reused
-    const size_t key = qHashMulti(0, this->cacheId_, text, font, size.width(),
-                                  size.height(), scale, dpr, false, padding,
-                                  effects, userColor.rgba());
+    const size_t key =
+        qHashMulti(0, this->cacheId_, text, font, size.width(), size.height(),
+                   scale, dpr, false, padding, effects, userColor.rgba());
     const bool colon = text.endsWith(u':');
     const QColor colonColor =
         colon ? getApp()->getThemes()->messages.textColors.regular : QColor();
     const size_t gpuKey = qHashMulti(key, colonColor.rgba());
-    const double t = static_cast<double>(step) /
-                     static_cast<double>(framesPerLoop);
+    const double t =
+        static_cast<double>(step) / static_cast<double>(framesPerLoop);
     std::optional<Doc> evaluated;
     if (!this->doc_.tracks.empty())
     {
@@ -2563,10 +2557,10 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
                 }
                 auto table = jiltv::gradientTable(*gradient);
                 if (l.kind != u"linear" &&
-                    !jiltv::smoothTable(table, 0,
-                                        l.kind == u"conic" ||
-                                            gradient->spread() ==
-                                                QGradient::RepeatSpread))
+                    !jiltv::smoothTable(
+                        table, 0,
+                        l.kind == u"conic" ||
+                            gradient->spread() == QGradient::RepeatSpread))
                 {
                     return false;
                 }
@@ -2578,9 +2572,10 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
             {
                 return false;
             }
-            name->luts = QImage(jiltv::GPU_LUT_SIZE,
-                                std::max<int>(1, static_cast<int>(tables.size())),
-                                QImage::Format_ARGB32_Premultiplied);
+            name->luts =
+                QImage(jiltv::GPU_LUT_SIZE,
+                       std::max<int>(1, static_cast<int>(tables.size())),
+                       QImage::Format_ARGB32_Premultiplied);
             name->luts.fill(Qt::transparent);
             for (size_t i = 0; i < tables.size(); ++i)
             {
@@ -2699,21 +2694,23 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
             const auto *conic = static_cast<const QConicalGradient *>(gradient);
             layer.kind = jiltv::GpuKind::Conic;
             layer.spread = 1;
-            layer.geometry = {static_cast<float>(conic->center().x()),
-                              static_cast<float>(conic->center().y()),
-                              static_cast<float>(qDegreesToRadians(conic->angle())),
-                              0, 0, 0};
+            layer.geometry = {
+                static_cast<float>(conic->center().x()),
+                static_cast<float>(conic->center().y()),
+                static_cast<float>(qDegreesToRadians(conic->angle())),
+                0,
+                0,
+                0};
         }
         frame->layers.push_back(std::move(layer));
     }
     const auto placeholderKey = name.id;
     jiltv::setGpuFrame(placeholderKey, std::move(frame));
     DebugCount::increase(DebugObject::JiltvGpuDecorations);
-    DebugCount::increase(
-        DebugObject::JiltvGpuDecorationUs,
-        std::chrono::duration_cast<std::chrono::microseconds>(
-            std::chrono::steady_clock::now() - started)
-            .count());
+    DebugCount::increase(DebugObject::JiltvGpuDecorationUs,
+                         std::chrono::duration_cast<std::chrono::microseconds>(
+                             std::chrono::steady_clock::now() - started)
+                             .count());
 
     NametagLayers out;
     out.glow = entry->glow;

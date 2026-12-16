@@ -36,17 +36,22 @@ QJsonObject animated(const QString &kind, const QString &space,
                      const QString &repeat, bool hard, const QString &blend,
                      double opacity)
 {
-    QJsonObject layer{{"id", "a"},       {"kind", kind},
-                      {"space", space},  {"angle", 37},
-                      {"x", 29},         {"y", 64},
-                      {"rx", 80},        {"ry", 33},
-                      {"scale", 73},     {"offset", -11},
-                      {"repeat", repeat}, {"opacity", opacity},
+    QJsonObject layer{{"id", "a"},
+                      {"kind", kind},
+                      {"space", space},
+                      {"angle", 37},
+                      {"x", 29},
+                      {"y", 64},
+                      {"rx", 80},
+                      {"ry", 33},
+                      {"scale", 73},
+                      {"offset", -11},
+                      {"repeat", repeat},
+                      {"opacity", opacity},
                       {"stops", stops(hard)}};
-    QJsonArray layers{QJsonObject{{"id", "base"},
-                                  {"kind", "solid"},
-                                  {"color", "#30405080"}},
-                      layer};
+    QJsonArray layers{
+        QJsonObject{{"id", "base"}, {"kind", "solid"}, {"color", "#30405080"}},
+        layer};
     if (!blend.isEmpty())
     {
         auto top = layer;
@@ -80,10 +85,10 @@ Delta compare(const QImage &a, const QImage &b)
         {
             const auto p = a.pixel(x, y);
             const auto q = b.pixel(x, y);
-            const int m = std::max(
-                {std::abs(qRed(p) - qRed(q)), std::abs(qGreen(p) - qGreen(q)),
-                 std::abs(qBlue(p) - qBlue(q)),
-                 std::abs(qAlpha(p) - qAlpha(q))});
+            const int m = std::max({std::abs(qRed(p) - qRed(q)),
+                                    std::abs(qGreen(p) - qGreen(q)),
+                                    std::abs(qBlue(p) - qBlue(q)),
+                                    std::abs(qAlpha(p) - qAlpha(q))});
             d.maximum = std::max(d.maximum, m);
             d.pixels += m != 0;
         }
@@ -108,10 +113,10 @@ TEST(JiltvGpuDecorations, ShaderArithmeticMatchesCpuRenderer)
         double opacity;
     };
     const std::vector<Kind> kinds{
-        {"linear", true, "", 1},        {"linear", false, "", 0.6},
+        {"linear", true, "", 1},         {"linear", false, "", 0.6},
         {"linear", true, "multiply", 1}, {"linear", false, "screen", 0.8},
-        {"radial", false, "", 1},       {"radial", true, "", 1},
-        {"conic", false, "", 1},        {"conic", true, "", 0.7},
+        {"radial", false, "", 1},        {"radial", true, "", 1},
+        {"conic", false, "", 1},         {"conic", true, "", 0.7},
     };
     for (size_t k = 0; k < kinds.size(); ++k)
         for (const auto &repeat : {"none", "repeat", "mirror"})
@@ -130,12 +135,13 @@ TEST(JiltvGpuDecorations, ShaderArithmeticMatchesCpuRenderer)
                     for (const auto &text : names)
                         for (qint64 tick : {0, 7, 31, 59})
                         {
-                            SCOPED_TRACE(QStringLiteral("%1 %2 %3 dpr %4 %5 tick %6")
-                                             .arg(kind.kind, repeat, space)
-                                             .arg(dpr)
-                                             .arg(text)
-                                             .arg(tick)
-                                             .toStdString());
+                            SCOPED_TRACE(
+                                QStringLiteral("%1 %2 %3 dpr %4 %5 tick %6")
+                                    .arg(kind.kind, repeat, space)
+                                    .arg(dpr)
+                                    .arg(text)
+                                    .arg(tick)
+                                    .toStdString());
                             animatedPaintTickOverride() = tick;
                             QFont font(QStringLiteral("Segoe UI"),
                                        text.size() % 2 ? 9 : 14, QFont::Bold);
@@ -164,9 +170,11 @@ TEST(JiltvGpuDecorations, ShaderArithmeticMatchesCpuRenderer)
                             const auto frame =
                                 jiltv::gpuFrameFor(gpu->name.cacheKey());
                             ASSERT_TRUE(frame);
-                            const auto emulated = jiltv::emulateGpuFrame(*frame);
-                            const auto expected = cpu->name.toImage().convertToFormat(
-                                QImage::Format_ARGB32_Premultiplied);
+                            const auto emulated =
+                                jiltv::emulateGpuFrame(*frame);
+                            const auto expected =
+                                cpu->name.toImage().convertToFormat(
+                                    QImage::Format_ARGB32_Premultiplied);
                             ASSERT_EQ(emulated.size(), expected.size());
                             const auto delta = compare(expected, emulated);
                             if (kind.kind == QStringLiteral("linear"))
@@ -222,10 +230,10 @@ TEST(JiltvGpuDecorations, Direct3D11MatchesCpuRenderer)
     for (size_t k = 0; k < paints.size(); ++k)
     {
         const auto &c = paints[k];
-        JiltvPaint paint(QStringLiteral("gpu-render-%1").arg(k), {},
-                         animated(c.kind, c.space, c.repeat, c.hard, c.blend,
-                                  c.opacity),
-                         {});
+        JiltvPaint paint(
+            QStringLiteral("gpu-render-%1").arg(k), {},
+            animated(c.kind, c.space, c.repeat, c.hard, c.blend, c.opacity),
+            {});
         for (qint64 tick : {0, 13, 44})
         {
             animatedPaintTickOverride() = tick;

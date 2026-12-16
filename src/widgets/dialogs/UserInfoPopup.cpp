@@ -1570,16 +1570,17 @@ private:
         QPointer<JiltvUsercardBanner> self(this);
         jiltv::uncachedAssetLoader().request({{
             .url = url,
-            .complete = [self, url](jiltv::AssetResult result) {
-                runInGuiThread([self, url, result = std::move(result)] {
-                    if (!result.ok() || !self || self->url_ != url ||
-                        result.data.size() > maxBytes)
-                    {
-                        return;
-                    }
-                    self->play(result.data);
-                });
-            },
+            .complete =
+                [self, url](jiltv::AssetResult result) {
+                    runInGuiThread([self, url, result = std::move(result)] {
+                        if (!result.ok() || !self || self->url_ != url ||
+                            result.data.size() > maxBytes)
+                        {
+                            return;
+                        }
+                        self->play(result.data);
+                    });
+                },
             .wanted = {},
         }});
     }
@@ -5392,16 +5393,18 @@ void UserInfoPopup::loadJiltvAvatar(const QString &login)
         QPointer<UserInfoPopup> self(this);
         jiltv::uncachedAssetLoader().request({{
             .url = url,
-            .complete = [self, url](jiltv::AssetResult result) {
-                runInGuiThread([self, url, result = std::move(result)] {
-                    if (!result.ok() || !self || self->jiltvAvatarUrl_ != url ||
-                        result.data.size() > maxBytes)
-                    {
-                        return;
-                    }
-                    self->setJiltvAvatar(result.data, url);
-                });
-            },
+            .complete =
+                [self, url](jiltv::AssetResult result) {
+                    runInGuiThread([self, url, result = std::move(result)] {
+                        if (!result.ok() || !self ||
+                            self->jiltvAvatarUrl_ != url ||
+                            result.data.size() > maxBytes)
+                        {
+                            return;
+                        }
+                        self->setJiltvAvatar(result.data, url);
+                    });
+                },
             .wanted = {},
         }});
     };

@@ -127,7 +127,9 @@ TEST(Phase3Atlas, GpuPixelsLifetimeAndProviderIsolation)
     seventv.fill(Qt::red);
     EXPECT_FALSE(atlas.get(seventv.cacheKey(), seventv.toImage()));
     EXPECT_FALSE(atlas.find(seventv.cacheKey()));
-    EXPECT_FALSE(atlas.get(pixmaps[0].cacheKey(), pixmaps[0].toImage().convertToFormat(QImage::Format_RGBA8888)));
+    EXPECT_FALSE(atlas.get(
+        pixmaps[0].cacheKey(),
+        pixmaps[0].toImage().convertToFormat(QImage::Format_RGBA8888)));
     EXPECT_EQ(atlas.allocatedBytes(), 256 * 256 * 4);
     EXPECT_TRUE(atlas.find(pixmaps[0].cacheKey()));
     atlas.clear();

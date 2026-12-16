@@ -33,8 +33,8 @@
 #include "singletons/ImageUploader.hpp"
 #include "singletons/NativeMessaging.hpp"
 #include "singletons/UrlShortener.hpp"
-#include "util/PerfLog.hpp"
 #include "util/MemoryReclaimer.hpp"
+#include "util/PerfLog.hpp"
 #ifdef CHATTERINO_HAVE_PLUGINS
 #    include "controllers/plugins/PluginController.hpp"
 #endif

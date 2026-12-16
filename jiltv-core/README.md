@@ -9,11 +9,11 @@ documentation and about/credits screen.
 
 ## Contents
 
-| Module | What it does | Used by JilChat |
-|---|---|---|
-| `irc` | Zero-copy IRC line scanner (SIMD delimiter search via `memchr`). Same results as libcommuni's parser, quirks included. | every IRC line (`cmake/LibCommuni.cmake`) |
-| `emotes` | Immutable UTF-16 emote-name index (one arena + open addressing). | JilTV global, channel and personal emotes (`JiltvEmoteLookup`) |
-| `ffi` | C ABI, `include/jiltv_core.h` | |
+| Module   | What it does                                                                                                           | Used by JilChat                                                |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| `irc`    | Zero-copy IRC line scanner (SIMD delimiter search via `memchr`). Same results as libcommuni's parser, quirks included. | every IRC line (`cmake/LibCommuni.cmake`)                      |
+| `emotes` | Immutable UTF-16 emote-name index (one arena + open addressing).                                                       | JilTV global, channel and personal emotes (`JiltvEmoteLookup`) |
+| `ffi`    | C ABI, `include/jiltv_core.h`                                                                                          |                                                                |
 
 No Qt dependency, no threads, no global state, one dependency (`memchr`), so
 the same code can back the mobile clients.

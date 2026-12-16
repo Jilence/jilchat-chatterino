@@ -791,12 +791,11 @@ ImageSet SeventvEmotes::createImageSet(const QJsonObject &emoteData,
         }();
 
         // 7TV sends "//cdn..."; a full URL only comes from a local test server
-        auto image =
-            Image::fromUrl({baseUrl.startsWith(u"http"_s)
-                                ? QString("%1/%2").arg(baseUrl, name)
-                                : QString("https:%1/%2").arg(baseUrl, name)},
-                           scale,
-                           {static_cast<int>(width), file["height"].toInt(16)});
+        auto image = Image::fromUrl(
+            {baseUrl.startsWith(u"http"_s)
+                 ? QString("%1/%2").arg(baseUrl, name)
+                 : QString("https:%1/%2").arg(baseUrl, name)},
+            scale, {static_cast<int>(width), file["height"].toInt(16)});
         image->setFrameCacheLifetime(SEVENTV_DECODED_FRAME_CACHE_LIFETIME);
 
         sizes.at(nextSize) = image;

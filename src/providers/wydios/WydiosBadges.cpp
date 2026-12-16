@@ -54,20 +54,20 @@ std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
     const auto imageUrl36 = urls.value("36").toString();
     const auto imageUrl72 = urls.value("72").toString();
 
-    if (id.isEmpty() || name.isEmpty() ||
-        imageUrl18.isEmpty() || imageUrl36.isEmpty() ||
-        imageUrl72.isEmpty())
+    if (id.isEmpty() || name.isEmpty() || imageUrl18.isEmpty() ||
+        imageUrl36.isEmpty() || imageUrl72.isEmpty())
     {
         return nullptr;
     }
 
     return std::make_shared<const Emote>(Emote{
         .name = EmoteName{QStringLiteral("wydios:") + slug},
-        .images = ImageSet{
-            Image::fromUrl(Url{imageUrl18}, 1.0, QSize(18, 18)),
-            Image::fromUrl(Url{imageUrl36}, 0.5, QSize(36, 36)),
-            Image::fromUrl(Url{imageUrl72}, 0.25, QSize(72, 72)),
-        },
+        .images =
+            ImageSet{
+                Image::fromUrl(Url{imageUrl18}, 1.0, QSize(18, 18)),
+                Image::fromUrl(Url{imageUrl36}, 0.5, QSize(36, 36)),
+                Image::fromUrl(Url{imageUrl72}, 0.25, QSize(72, 72)),
+            },
         .tooltip = Tooltip{QStringLiteral("Wydios ") + name.toHtmlEscaped()},
         .homePage = Url{},
         .id = EmoteId{id},
@@ -80,13 +80,9 @@ void WydiosBadges::initialize()
 {
     this->refreshTimer_.setInterval(REFRESH_INTERVAL);
 
-    QObject::connect(
-        &this->refreshTimer_,
-        &QTimer::timeout,
-        this,
-        [this] {
-            this->requestBadges();
-        });
+    QObject::connect(&this->refreshTimer_, &QTimer::timeout, this, [this] {
+        this->requestBadges();
+    });
 
     this->refreshTimer_.start();
 
@@ -129,11 +125,9 @@ bool WydiosBadges::applyPayload(const QByteArray &payload)
     }
 
     QJsonParseError parseError;
-    const auto document = QJsonDocument::fromJson(
-        payload, &parseError);
+    const auto document = QJsonDocument::fromJson(payload, &parseError);
 
-    if (parseError.error != QJsonParseError::NoError ||
-        !document.isObject())
+    if (parseError.error != QJsonParseError::NoError || !document.isObject())
     {
         return false;
     }
@@ -169,9 +163,8 @@ bool WydiosBadges::applyPayload(const QByteArray &payload)
 
         if (!badge)
         {
-            qCWarning(chatterinoApp)
-                << "[Wydios] Invalid badge:"
-                << badgeObject.value("slug").toString();
+            qCWarning(chatterinoApp) << "[Wydios] Invalid badge:"
+                                     << badgeObject.value("slug").toString();
             continue;
         }
 
@@ -234,8 +227,7 @@ void WydiosBadges::requestBadges()
         })
         .onError([](const NetworkResult &result) {
             qCWarning(chatterinoApp)
-                << "[Wydios] Badge request failed:"
-                << result.formatError();
+                << "[Wydios] Badge request failed:" << result.formatError();
         })
         .finally([this] {
             std::unique_lock lock(this->mutex_);

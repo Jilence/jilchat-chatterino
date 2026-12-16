@@ -146,8 +146,8 @@ std::optional<TextureAtlas::Image> TextureAtlas::get(qint64 key,
     // images need the original standalone path; mixing them into a premultiplied
     // page would change interpolation at translucent edges.
     if (!ownsTexture(key) || !d_->rhi || pixels.isNull() ||
-        pixels.format() == QImage::Format_RGBA8888 ||
-        pixels.width() > 512 || pixels.height() > 256)
+        pixels.format() == QImage::Format_RGBA8888 || pixels.width() > 512 ||
+        pixels.height() > 256)
     {
         return std::nullopt;
     }

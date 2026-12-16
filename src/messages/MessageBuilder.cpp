@@ -781,8 +781,7 @@ EmotePtr parseEmote(TwitchChannel *twitchChannel, const QString &userID,
         switch (preferred)
         {
             case PreferredEmoteProvider::JilTV:
-                emote =
-                    someEmote(jiltv.personalEmote(name));
+                emote = someEmote(jiltv.personalEmote(name));
                 if (!emote)
                 {
                     emote = someEmote(jiltv.channelEmote(name));
@@ -2905,10 +2904,9 @@ void MessageBuilder::addTextOrEmote(TextState &state, QString string,
 
         if (!directModifiers.empty())
         {
-            const auto base =
-                parseEmote(state.twitchChannel, state.userID,
-                           this->message().loginName, EmoteNameView{remainder},
-                           state.emotes);
+            const auto base = parseEmote(
+                state.twitchChannel, state.userID, this->message().loginName,
+                EmoteNameView{remainder}, state.emotes);
             if (base != nullptr &&
                 base->modifierPlacement == EmoteModifierPlacement::None)
             {
@@ -2924,8 +2922,8 @@ void MessageBuilder::addTextOrEmote(TextState &state, QString string,
 
     if (!this->pendingPrefixModifiers_.empty())
     {
-        if (this->tryAppendEmote(state.twitchChannel, state.userID, state.emotes,
-                                 EmoteNameView{string}))
+        if (this->tryAppendEmote(state.twitchChannel, state.userID,
+                                 state.emotes, EmoteNameView{string}))
         {
             return;
         }
