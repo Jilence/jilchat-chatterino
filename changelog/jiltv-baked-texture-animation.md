@@ -1,0 +1,1 @@
+- Fixed JilTV paints with an animated texture showing only a still. Paints like Astral Purple, whose texture is a baked 3D scene, now move.
