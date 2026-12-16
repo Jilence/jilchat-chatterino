@@ -926,19 +926,34 @@ std::optional<Jiltv::NameFont> Jiltv::nameFont(const QString &login,
     {
         return std::nullopt;
     }
-    QString url;
+    if (s->hideHardJiltvFonts)
     {
         const std::scoped_lock lock(this->mutex_);
         const auto it = this->fonts_.find(w->font);
-        if (it == this->fonts_.end() || this->cdn_.isEmpty())
-        {
-            return std::nullopt;  // unknown or the catalog isn't there yet
-        }
-        auto &f = it->second;
-        if (f.hard && s->hideHardJiltvFonts)
+        if (it != this->fonts_.end() && it->second.hard)
         {
             return std::nullopt;
         }
+    }
+    return this->fontById(w->font, base);
+}
+
+std::optional<Jiltv::NameFont> Jiltv::fontById(const QString &id,
+                                               const QFont &base)
+{
+    if (id.isEmpty())
+    {
+        return std::nullopt;
+    }
+    QString url;
+    {
+        const std::scoped_lock lock(this->mutex_);
+        const auto it = this->fonts_.find(id);
+        if (it == this->fonts_.end() || this->cdn_.isEmpty())
+        {
+            return std::nullopt;
+        }
+        auto &f = it->second;
         if (!f.family.isEmpty())
         {
             return makeNameFont(f, base);
@@ -950,7 +965,7 @@ std::optional<Jiltv::NameFont> Jiltv::nameFont(const QString &login,
         f.loading = true;
         url = this->cdn_ + QStringLiteral("/fonts/") + f.ttf;
     }
-    this->loadFont(w->font, url);
+    this->loadFont(id, url);
     return std::nullopt;
 }
 

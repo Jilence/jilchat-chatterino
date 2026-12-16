@@ -83,6 +83,7 @@ private:
         JiltvPaints,
         JiltvBadges,
         JiltvFrames,
+        JiltvFonts,
     };
 
     struct SevenTvPaint {
@@ -245,6 +246,7 @@ private:
     QPushButton *jiltvPaintTabButton_{};
     QPushButton *jiltvBadgeTabButton_{};
     QPushButton *jiltvFrameTabButton_{};
+    QPushButton *jiltvFontTabButton_{};
     QWidget *searchRowWidget_{};
     QLineEdit *searchInput_{};
     Button *pinButton_{};
@@ -368,13 +370,15 @@ private:
     bool sevenTvLoaded_ = false;
 
     /// What the user owns on JilTV (signed in with JilTV, see JiltvAuth).
-    /// Frames are the avatar decorations.
+    /// Frames are the avatar decorations; fonts are name fonts (id, name).
     QVector<SevenTvPaint> jiltvPaints_;
     QVector<GqlBadge> jiltvBadges_;
     QVector<GqlBadge> jiltvFrames_;
+    QVector<SevenTvPaint> jiltvFonts_;
     QString jiltvActivePaint_;
     QString jiltvActiveBadge_;
     QString jiltvActiveFrame_;
+    QString jiltvActiveFont_;
     bool jiltvLoading_ = false;
     bool jiltvLoaded_ = false;
 

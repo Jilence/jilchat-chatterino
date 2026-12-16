@@ -148,9 +148,11 @@ constexpr auto SEVENTV_PAINTS_QUERY =
 constexpr int PAINT_TILE_HEIGHT = 50;
 constexpr auto JILTV_INVENTORY_QUERY =
     "{ viewer { user { paint { id } badge { id } decoration { id } "
+    "font { id } "
     "ownedPaints { paint { id name } } "
     "ownedBadges { badge { id name imageUrl } } "
-    "ownedDecorations { decoration { id name imageUrl } } } } }";
+    "ownedDecorations { decoration { id name imageUrl } } "
+    "ownedFonts { font { id name } } } } }";
 constexpr auto JILTV_EQUIP_PAINT_MUTATION =
     "mutation($id: ID) { equipPaint(paintId: $id) { paint { id } } }";
 constexpr auto JILTV_EQUIP_BADGE_MUTATION =
@@ -158,6 +160,8 @@ constexpr auto JILTV_EQUIP_BADGE_MUTATION =
 constexpr auto JILTV_EQUIP_FRAME_MUTATION =
     "mutation($id: ID) { equipDecoration(decorationId: $id) "
     "{ decoration { id } } }";
+constexpr auto JILTV_EQUIP_FONT_MUTATION =
+    "mutation($id: ID) { equipFont(fontId: $id) { font { id } } }";
 constexpr auto SEVENTV_CREDENTIAL_PROVIDER = "7tv";
 /// Run in the browser console on 7tv.app: copies the user's own 7TV token.
 constexpr auto SEVENTV_TOKEN_COMMAND =
@@ -882,6 +886,152 @@ private:
     QString userName_;
     QColor userColor_;
     bool selected_ = false;
+    pajlada::Signals::SignalHolder connections_;
+};
+
+/// The user's name in a JilTV name font (and the JilTV paint worn now) with
+/// the font's name below.
+class FontTileButton final : public QPushButton
+{
+public:
+    /// An empty `fontId` shows the default font.
+    FontTileButton(QString fontId, QString fontName, QString paintId,
+                   QString userName, const QColor &userColor, QWidget *parent)
+        : QPushButton(parent)
+        , fontId_(std::move(fontId))
+        , fontName_(std::move(fontName))
+        , paintId_(std::move(paintId))
+        , userName_(std::move(userName))
+        , userColor_(userColor)
+    {
+        this->setCursor(Qt::PointingHandCursor);
+        this->setAttribute(Qt::WA_Hover, true);
+        this->setFlat(true);
+        this->setFixedHeight(PAINT_TILE_HEIGHT);
+        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+
+        // Paint again while the font file loads, and for animated paints.
+        this->connections_.managedConnect(
+            getApp()->getEmotes()->getGIFTimer()->signal, [this] {
+                if (!this->isVisible())
+                {
+                    return;
+                }
+                const auto paint = this->paint();
+                if ((!this->fontId_.isEmpty() && !this->fontLoaded_) ||
+                    (paint && paint->animated()))
+                {
+                    this->update();
+                }
+            });
+    }
+
+    void setSelected(bool selected)
+    {
+        this->selected_ = selected;
+        this->update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent * /*event*/) override
+    {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        const auto rect = this->rect().adjusted(0, 0, -1, -1);
+        if (this->selected_)
+        {
+            const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
+            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(selectionRect, 3, 3);
+            paintBadgeTileBackground(painter,
+                                     selectionRect.adjusted(2, 2, -2, -2),
+                                     this->underMouse(), this->isDown());
+        }
+        else
+        {
+            paintBadgeTileBackground(painter, rect, this->underMouse(),
+                                     this->isDown());
+        }
+
+        // The name in the font; the default font until its file is there.
+        auto baseFont = this->font();
+        baseFont.setBold(true);
+        baseFont.setPointSizeF(baseFont.pointSizeF() * 1.15);
+        auto nameFont = baseFont;
+        qreal shift = 0;
+        if (!this->fontId_.isEmpty())
+        {
+            const auto font =
+                Jiltv::instance().fontById(this->fontId_, baseFont);
+            this->fontLoaded_ = font.has_value();
+            if (font)
+            {
+                nameFont = font->font;
+                shift = font->shift;
+            }
+        }
+        const QFontMetricsF nameMetrics(nameFont);
+        const auto nameText = nameMetrics.elidedText(
+            this->userName_, Qt::ElideRight, rect.width() - 8);
+        const QSizeF nameSize(nameMetrics.horizontalAdvance(nameText) + 2,
+                              nameMetrics.height());
+        const QPointF namePos((rect.width() - nameSize.width()) / 2, 5 + shift);
+
+        const auto paint = this->paint();
+        if (paint)
+        {
+            const auto pixmap =
+                paint->getPixmap(nameText, nameFont, this->userColor_, nameSize,
+                                 1.0F, float(this->devicePixelRatioF()));
+            painter.drawPixmap(namePos, pixmap);
+        }
+        else
+        {
+            painter.setFont(nameFont);
+            painter.setPen(this->userColor_);
+            painter.drawText(QRectF(namePos, nameSize), Qt::AlignLeft,
+                             nameText);
+        }
+
+        // The font's name below.
+        auto label = getApp()->getThemes()->window.text;
+        label.setAlpha(180);
+        painter.setFont(this->font());
+        painter.setPen(label);
+        const QRectF labelRect(
+            4, rect.height() - QFontMetricsF(this->font()).height() - 5,
+            rect.width() - 8, QFontMetricsF(this->font()).height());
+        painter.drawText(labelRect, Qt::AlignHCenter,
+                         QFontMetricsF(this->font())
+                             .elidedText(this->fontName_, Qt::ElideRight,
+                                         labelRect.width()));
+
+        if (this->hasFocus())
+        {
+            paintBadgeTileFocusRing(painter, rect);
+        }
+    }
+
+private:
+    std::shared_ptr<Paint> paint() const
+    {
+        if (this->paintId_.isEmpty())
+        {
+            return nullptr;
+        }
+        return Jiltv::instance().paintById(this->paintId_);
+    }
+
+    QString fontId_;
+    QString fontName_;
+    QString paintId_;
+    QString userName_;
+    QColor userColor_;
+    bool selected_ = false;
+    bool fontLoaded_ = false;
     pajlada::Signals::SignalHolder connections_;
 };
 
@@ -2129,6 +2279,8 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
         makeTab(jiltvTabRow, "JilTV Badge", View::JiltvBadges);
     this->jiltvFrameTabButton_ =
         makeTab(jiltvTabRow, "JilTV Frame", View::JiltvFrames);
+    this->jiltvFontTabButton_ =
+        makeTab(jiltvTabRow, "JilTV Font", View::JiltvFonts);
     // Right after the Twitch badges
     tabRows->insertLayout(1, jiltvTabRow);
     this->sevenTvBadgeTabButton_ =
@@ -2384,7 +2536,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::SevenTvBadges &&
         this->view_ != View::SevenTvPaints && this->view_ != View::Order &&
         this->view_ != View::JiltvPaints && this->view_ != View::JiltvBadges &&
-        this->view_ != View::JiltvFrames)
+        this->view_ != View::JiltvFrames && this->view_ != View::JiltvFonts)
     {
         this->setStatus("Loading badges...");
         this->contentLayout_->addStretch(1);
@@ -2446,7 +2598,8 @@ void TwitchBadgePickerDialog::rebuildContent()
     }
     else if (this->view_ == View::JiltvPaints ||
              this->view_ == View::JiltvBadges ||
-             this->view_ == View::JiltvFrames)
+             this->view_ == View::JiltvFrames ||
+             this->view_ == View::JiltvFonts)
     {
         this->rebuildJiltv();
     }
@@ -2955,6 +3108,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->jiltvPaintTabButton_->setChecked(view == View::JiltvPaints);
     this->jiltvBadgeTabButton_->setChecked(view == View::JiltvBadges);
     this->jiltvFrameTabButton_->setChecked(view == View::JiltvFrames);
+    this->jiltvFontTabButton_->setChecked(view == View::JiltvFonts);
     this->updateSearchVisibility();
 
     if (view == View::EventBadges)
@@ -2998,7 +3152,7 @@ void TwitchBadgePickerDialog::switchView(View view)
         this->loadSevenTv(false);
     }
     else if (view == View::JiltvPaints || view == View::JiltvBadges ||
-             view == View::JiltvFrames)
+             view == View::JiltvFrames || view == View::JiltvFonts)
     {
         this->loadJiltv(false);
     }
@@ -6548,20 +6702,27 @@ void TwitchBadgePickerDialog::loadJiltv(bool force)
                 self->jiltvActivePaint_ = idOf("paint");
                 self->jiltvActiveBadge_ = idOf("badge");
                 self->jiltvActiveFrame_ = idOf("decoration");
+                self->jiltvActiveFont_ = idOf("font");
 
-                self->jiltvPaints_.clear();
-                const auto paints = user.value("ownedPaints").toArray();
-                for (const auto &value : paints)
-                {
-                    const auto paint =
-                        value.toObject().value("paint").toObject();
-                    const auto id = paint.value("id").toString();
-                    if (!id.isEmpty())
+                // Paints and fonts come as id and name.
+                const auto readNamed = [&](const char *list, const char *key) {
+                    QVector<SevenTvPaint> out;
+                    for (const auto &value : user.value(list).toArray())
                     {
-                        self->jiltvPaints_.push_back(
-                            {.id = id, .name = paint.value("name").toString()});
+                        const auto item =
+                            value.toObject().value(key).toObject();
+                        const auto id = item.value("id").toString();
+                        if (!id.isEmpty())
+                        {
+                            out.push_back(
+                                {.id = id,
+                                 .name = item.value("name").toString()});
+                        }
                     }
-                }
+                    return out;
+                };
+                self->jiltvPaints_ = readNamed("ownedPaints", "paint");
+                self->jiltvFonts_ = readNamed("ownedFonts", "font");
 
                 // Badges and frames come as one image each.
                 const auto readImages = [](const QJsonArray &grants,
@@ -6626,6 +6787,11 @@ void TwitchBadgePickerDialog::rebuildJiltv()
         titleText = "JilTV badge";
         what = "badge";
     }
+    else if (kind == View::JiltvFonts)
+    {
+        titleText = "JilTV font";
+        what = "font";
+    }
     else
     {
         titleText = "JilTV frame";
@@ -6649,6 +6815,11 @@ void TwitchBadgePickerDialog::rebuildJiltv()
     else if (kind == View::JiltvFrames)
     {
         hintText = "Choose the frame around your JilTV profile picture.";
+    }
+    else if (kind == View::JiltvFonts)
+    {
+        hintText = "Choose the font your name is written in. It goes with "
+                   "any paint.";
     }
     else
     {
@@ -6687,9 +6858,10 @@ void TwitchBadgePickerDialog::rebuildJiltv()
 
     const auto needle = this->searchQuery_.trimmed();
 
-    if (kind == View::JiltvPaints)
+    if (kind == View::JiltvPaints || kind == View::JiltvFonts)
     {
-        // Your name in each paint, two per row.
+        // Your name in each paint or font, two per row.
+        const bool fonts = kind == View::JiltvFonts;
         auto user = getApp()->getAccounts()->twitch.getCurrent();
         const auto userName = user->getUserName();
         auto userColor = user->color();
@@ -6705,34 +6877,51 @@ void TwitchBadgePickerDialog::rebuildJiltv()
         constexpr int paintColumns = 2;
         int paintIndex = 0;
         const auto addPaint = [&](const QString &id, const QString &name) {
-            auto *tile =
-                new PaintTileButton(id, name, userName, userColor, list, true);
-            tile->setSelected(id == this->jiltvActivePaint_);
+            QPushButton *tile = nullptr;
+            if (fonts)
+            {
+                // In the paint worn now: a font goes with any paint.
+                auto *fontTile =
+                    new FontTileButton(id, name, this->jiltvActivePaint_,
+                                       userName, userColor, list);
+                fontTile->setSelected(id == this->jiltvActiveFont_);
+                tile = fontTile;
+            }
+            else
+            {
+                auto *paintTile = new PaintTileButton(id, name, userName,
+                                                      userColor, list, true);
+                paintTile->setSelected(id == this->jiltvActivePaint_);
+                tile = paintTile;
+            }
             tile->setEnabled(!this->actionInFlight_);
-            QObject::connect(tile, &QPushButton::clicked, this, [this, id] {
-                this->selectJiltv(View::JiltvPaints, id);
-            });
+            QObject::connect(tile, &QPushButton::clicked, this,
+                             [this, kind, id] {
+                                 this->selectJiltv(kind, id);
+                             });
             paintGrid->addWidget(tile, paintIndex / paintColumns,
                                  paintIndex % paintColumns);
             ++paintIndex;
         };
         if (needle.isEmpty())
         {
-            addPaint({}, "No paint");
+            addPaint({}, fonts ? "No font" : "No paint");
         }
         int shown = 0;
-        for (const auto &paint : std::as_const(this->jiltvPaints_))
+        for (const auto &item :
+             std::as_const(fonts ? this->jiltvFonts_ : this->jiltvPaints_))
         {
-            if (paint.name.contains(needle, Qt::CaseInsensitive))
+            if (item.name.contains(needle, Qt::CaseInsensitive))
             {
-                addPaint(paint.id, paint.name);
+                addPaint(item.id, item.name);
                 ++shown;
             }
         }
         if (shown == 0 && !needle.isEmpty())
         {
-            this->contentLayout_->addWidget(makeEmptyListLabel(
-                QStringLiteral("No matching paints."), this->contentWidget_));
+            this->contentLayout_->addWidget(
+                makeEmptyListLabel(QStringLiteral("No matching %1s.").arg(what),
+                                   this->contentWidget_));
             return;
         }
         this->contentLayout_->addWidget(list);
@@ -7038,6 +7227,7 @@ void TwitchBadgePickerDialog::signOutJiltv()
     this->jiltvPaints_.clear();
     this->jiltvBadges_.clear();
     this->jiltvFrames_.clear();
+    this->jiltvFonts_.clear();
     this->setStatus({});
     this->rebuildContent();
 }
@@ -7059,6 +7249,12 @@ void TwitchBadgePickerDialog::selectJiltv(View kind, const QString &id)
         mutation = JILTV_EQUIP_BADGE_MUTATION;
         what = QStringLiteral("badge");
     }
+    else if (kind == View::JiltvFonts)
+    {
+        active = &this->jiltvActiveFont_;
+        mutation = JILTV_EQUIP_FONT_MUTATION;
+        what = QStringLiteral("font");
+    }
 
     const auto previous = *active;
     *active = id;
@@ -7066,9 +7262,11 @@ void TwitchBadgePickerDialog::selectJiltv(View kind, const QString &id)
     this->rebuildContent();
 
     QString name;
-    if (kind == View::JiltvPaints)
+    if (kind == View::JiltvPaints || kind == View::JiltvFonts)
     {
-        for (const auto &p : std::as_const(this->jiltvPaints_))
+        for (const auto &p :
+             std::as_const(kind == View::JiltvFonts ? this->jiltvFonts_
+                                                    : this->jiltvPaints_))
         {
             if (p.id == id)
             {
@@ -7105,7 +7303,8 @@ void TwitchBadgePickerDialog::selectJiltv(View kind, const QString &id)
             Jiltv::instance().setWorn(
                 getApp()->getAccounts()->twitch.getCurrent()->getUserName(),
                 self->jiltvActivePaint_, self->jiltvActiveBadge_,
-                self->jiltvActiveFrame_);
+                self->jiltvActiveFrame_, std::nullopt, std::nullopt,
+                self->jiltvActiveFont_);
             self->updatePreview();
             if (id.isEmpty())
             {
@@ -7132,6 +7331,10 @@ void TwitchBadgePickerDialog::selectJiltv(View kind, const QString &id)
             else if (kind == View::JiltvBadges)
             {
                 self->jiltvActiveBadge_ = previous;
+            }
+            else if (kind == View::JiltvFonts)
+            {
+                self->jiltvActiveFont_ = previous;
             }
             else
             {
