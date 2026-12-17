@@ -6712,8 +6712,10 @@ void TwitchBadgePickerDialog::loadJiltv(bool force)
 
                 // Paints and fonts come as id and name.
                 const auto readNamed = [&](const char *list, const char *key) {
+                    const auto grants = user.value(list).toArray();
                     QVector<SevenTvPaint> out;
-                    for (const auto &value : user.value(list).toArray())
+                    out.reserve(grants.size());
+                    for (const auto &value : grants)
                     {
                         const auto item =
                             value.toObject().value(key).toObject();
