@@ -1416,7 +1416,7 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                     : std::optional<MessageLayoutContext::MessageTextRange>{};
             qsizetype wordSearchFrom = 0;
 
-            qreal jiltvShift = 0;
+            qreal chatBaseline = 0;
             const std::optional<QFont> wordFont =
                 jiltvFont ? std::optional<QFont>(jiltvFont->font)
                           : std::nullopt;
@@ -1435,7 +1435,8 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 e->setWordId(wordId);
                 if (jiltvFont)
                 {
-                    e->setFontOverride(jiltvFont->font, jiltvShift);
+                    e->setFontOverride(jiltvFont->font, jiltvFont->shift,
+                                       chatBaseline);
                 }
 
                 if (messageTextRange)
@@ -1494,15 +1495,13 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 const auto ink = own.tightBoundingRect(word).right();
                 size.setWidth(std::max(ownSize.width(), std::ceil(ink)));
                 // The name stands on the same baseline as the rest of the
-                // line: the box is drawn from its bottom up by the font's own
-                // descent, so it moves by the difference to the chat font's
-                // (fonts with a small descent sat low), plus the shift staff
-                // set. Taller letters get a taller box.
+                // line (plus the shift staff set): the chat font's baseline
+                // sits this far above the bottom of a plain word's box.
+                // Taller letters get a taller box.
+                chatBaseline = size.height() - metrics.ascent();
                 size.setHeight(
                     std::max(size.height(),
-                             std::ceil(own.ascent() + metrics.descent())));
-                jiltvShift =
-                    jiltvFont->shift + (own.descent() - metrics.descent());
+                             std::ceil(own.ascent() + chatBaseline)));
             }
             auto width = size.width();
 

@@ -942,6 +942,27 @@ QImage blank(QSize size)
     return img;
 }
 
+struct NameGeometry {
+    double boxWidth = 0;
+    double colonOffset = 0;
+};
+
+NameGeometry nameGeometry(const QFontMetricsF &metrics, const QString &nametag,
+                          double left, const QPainterPath &path,
+                          bool lettersFromPath)
+{
+    const double advance = metrics.horizontalAdvance(nametag);
+    const double tightRight = metrics.tightBoundingRect(nametag).right();
+    const double pathRight =
+        path.isEmpty() ? tightRight : path.boundingRect().right() - left;
+    NameGeometry g;
+    g.boxWidth = std::max({advance, std::ceil(tightRight), std::ceil(pathRight)});
+    g.colonOffset =
+        lettersFromPath ? advance + std::max(0.0, pathRight - tightRight)
+                        : advance;
+    return g;
+}
+
 }  // namespace
 
 Rgba parseHex(const QString &text)
@@ -1867,25 +1888,31 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
     const QSize devSize = (drawSize * dpr).toSize().expandedTo({1, 1});
     const QRectF textRect(QPointF{padding, padding}, size);
     const QFontMetricsF metrics(font);
+    // On a whole device row from the top, like the chat's own text: the chat
+    // puts that row on the line's baseline (TextLayoutElement), and letters
+    // between two rows would sit half a pixel off (and look soft).
     const double baseline =
         centerVertically
             ? textRect.top() + ((textRect.height() - metrics.height()) / 2) +
                   metrics.ascent()
-            : textRect.bottom() - metrics.descent();
+            : std::round((textRect.bottom() - metrics.descent()) * dpr) / dpr;
+
+    const bool stroked = effects && doc.stroke && doc.stroke->x > 0;
+    QPainterPath namePath;
+    namePath.addText(textRect.left(), baseline, font, nametag);
+    const auto geometry =
+        nameGeometry(metrics, nametag, textRect.left(), namePath, stroked);
 
     // The paint covers the name's box, like a CSS background on the name.
-    // Swashes of script fonts reach past the advance: the paint covers them
-    // too (the chat gives the name that much room).
-    const double advance = metrics.horizontalAdvance(nametag);
-    const QRectF nameBox(
-        textRect.left(), textRect.top(),
-        std::max(advance,
-                 std::ceil(metrics.tightBoundingRect(nametag).right())),
-        textRect.height());
+    const QRectF nameBox(textRect.left(), textRect.top(), geometry.boxWidth,
+                         textRect.height());
     const double cssPx = scale * dpr;  // device pixels per CSS pixel
-    const QSize fillSize = (nameBox.size() * dpr).toSize().expandedTo({1, 1});
     const QPoint origin(static_cast<int>(std::floor(nameBox.left() * dpr)),
                         static_cast<int>(std::floor(nameBox.top() * dpr)));
+    const QSize fillSize =
+        QSize(static_cast<int>(std::ceil(nameBox.right() * dpr)) - origin.x(),
+              (nameBox.size() * dpr).toSize().height())
+            .expandedTo({1, 1});
 
     // Below the layers lies the user's own color (or the contrast color
     // picked from it), which shows where the paint is (partly) transparent,
@@ -1919,12 +1946,10 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
     NameState uncached;
     NameState &s = state != nullptr ? *state : uncached;
 
-    const bool stroked = effects && doc.stroke && doc.stroke->x > 0;
     const double strokeWidth = stroked ? doc.stroke->x : -1;
     if (s.mask.isNull() || s.maskStroke != strokeWidth)
     {
-        QPainterPath name;
-        name.addText(textRect.left(), baseline, font, nametag);
+        const QPainterPath &name = namePath;
         s.strokeOutline = {};
         if (stroked)
         {
@@ -2006,7 +2031,7 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
             .adjusted(-filterMargin, -filterMargin, filterMargin, filterMargin);
     if (colon)
     {
-        const double colonLeft = textRect.left() + advance;
+        const double colonLeft = textRect.left() + geometry.colonOffset;
         const double colonRight =
             colonLeft + metrics.horizontalAdvance(QStringLiteral(":"));
         crop |=
@@ -2240,7 +2265,7 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         p.scale(dpr, dpr);
         p.setPen(colonColor);
         p.setFont(font);
-        p.drawText(QPointF(textRect.left() + advance, baseline),
+        p.drawText(QPointF(textRect.left() + geometry.colonOffset, baseline),
                    QStringLiteral(":"));
     }
 
@@ -2499,7 +2524,13 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
                 nametag.chop(1);
                 const QFontMetricsF metrics(font);
                 const double baseline =
-                    padding + size.height() - metrics.descent();
+                    std::round((padding + size.height() - metrics.descent()) *
+                               dpr) /
+                    dpr;  // as in layers()
+                QPainterPath namePath;
+                namePath.addText(padding, baseline, font, nametag);
+                const auto geometry = nameGeometry(metrics, nametag, padding,
+                                                   namePath, stroked);
                 QImage colonPixels = blank(name->crop);
                 {
                     QPainter p(&colonPixels);
@@ -2508,8 +2539,7 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
                     p.setPen(colonColor);
                     p.setFont(font);
                     p.drawText(
-                        QPointF(padding + metrics.horizontalAdvance(nametag),
-                                baseline),
+                        QPointF(padding + geometry.colonOffset, baseline),
                         QStringLiteral(":"));
                 }
                 for (int y = 0; y < name->fillSize.height(); ++y)

@@ -212,9 +212,10 @@ public:
     void setFragmentHighlights(std::vector<FragmentHighlight> highlights);
     QString getFragmentTooltip(QPointF point) const override;
     /// Draws the text in `font` instead of the style's font (JilTV name
-    /// fonts); the size was measured with it.
-    /// Draws the text in `font`, moved down by `shift` pixels (a name font).
-    void setFontOverride(QFont font, qreal shift = 0);
+    /// fonts); the size was measured with it. Its baseline goes where the
+    /// chat font's is, `chatBaseline` above the box's bottom, moved down by
+    /// `shift` pixels (staff set it).
+    void setFontOverride(QFont font, qreal shift, qreal chatBaseline);
 
 protected:
     void addCopyTextToString(QString &str, uint32_t from = 0,
@@ -243,8 +244,20 @@ private:
     QFontMetricsF textMetrics() const;
 
     std::vector<FragmentHighlight> fragmentHighlights_;
+    /// The device row the override font's baseline goes on: the row Qt
+    /// draws the chat font's baseline on, plus the staff shift in whole
+    /// rows. `top` is the box's top in the painter's coordinates.
+    int fontBaselineRow(const QPainter &painter, qreal top) const;
+    /// Where the top of a picture of the name (`pad` of room above the box,
+    /// baseline on a whole row of it) goes so the baseline lands on that row.
+    qreal fontPictureTop(const QPainter &painter, qreal top, qreal pad) const;
+
     std::optional<QFont> fontOverride_;
+    /// Roughly where the override font's baseline goes (highlights and the
+    /// like); the letters themselves use fontAlign().
     qreal fontShift_ = 0;
+    qreal staffShift_ = 0;
+    qreal chatBaseline_ = 0;
 };
 
 class TextIconLayoutElement : public MessageLayoutElement

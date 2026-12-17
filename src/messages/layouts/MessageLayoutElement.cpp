@@ -1739,7 +1739,13 @@ void TextLayoutElement::paint(QPainter &painter,
             {
                 // Some paints reach beyond the name, e.g. with an outline.
                 const auto margins = paint->overflowMargins(this->scale_);
-                const auto target = this->getRect() + margins;
+                auto target = this->getRect() + margins;
+                if (this->fontOverride_)
+                {
+                    target.moveTop(this->fontPictureTop(
+                        painter, this->getRect().y() - this->fontShift_,
+                        margins.top()));
+                }
                 const auto paintPixmap = paint->getNametagPixmap(
                     this->getText(), font, this->color_, this->getRect().size(),
                     this->scale_, this->dpr_, margins);
@@ -1753,10 +1759,16 @@ void TextLayoutElement::paint(QPainter &painter,
     painter.setFont(font);
 
     const QFontMetricsF metrics(font);
-    // Custom name fonts share the paint renderer's bottom-based baseline,
-    // even when the layout box is shorter than this font's line metrics.
-    if (this->fontOverride_ ||
-        this->getRect().height() > std::ceil(metrics.height()))
+    if (this->fontOverride_)
+    {
+        // on the chat font's baseline row (see fontBaselineRow())
+        const auto t = painter.deviceTransform();
+        const auto row = this->fontBaselineRow(
+            painter, this->getRect().y() - this->fontShift_);
+        painter.drawText(
+            QPointF(this->getRect().x(), (row - t.dy()) / t.m22()), text);
+    }
+    else if (this->getRect().height() > std::ceil(metrics.height()))
     {
         const auto baseline = this->getRect().bottom() - metrics.descent();
         painter.drawText(QPointF(this->getRect().x(), baseline), text);
@@ -1777,10 +1789,42 @@ void TextLayoutElement::setFragmentHighlights(
     this->fragmentHighlights_ = std::move(highlights);
 }
 
-void TextLayoutElement::setFontOverride(QFont font, qreal shift)
+void TextLayoutElement::setFontOverride(QFont font, qreal shift,
+                                        qreal chatBaseline)
 {
+    this->staffShift_ = shift;
+    this->chatBaseline_ = chatBaseline;
+    // The renderer draws the name from the box's bottom up by the font's own
+    // descent; this moves that onto the chat font's baseline.
+    this->fontShift_ =
+        shift + (QFontMetricsF(font).descent() - chatBaseline);
     this->fontOverride_ = std::move(font);
-    this->fontShift_ = shift;
+}
+
+int TextLayoutElement::fontBaselineRow(const QPainter &painter,
+                                       qreal top) const
+{
+    // Qt draws text on whole device rows: the chat font's baseline, with
+    // the name font moved by a fraction of a pixel (or drawn from a picture
+    // placed on its own rounded row), sat a row lower or higher than the
+    // rest of the line.
+    const auto t = painter.deviceTransform();
+    const qreal chat = top + this->getRect().height() - this->chatBaseline_;
+    return qRound((chat * t.m22()) + t.dy()) +
+           qRound(this->staffShift_ * t.m22());
+}
+
+qreal TextLayoutElement::fontPictureTop(const QPainter &painter, qreal top,
+                                        qreal pad) const
+{
+    const auto t = painter.deviceTransform();
+    // The renderer puts the baseline on a whole row of the picture (see
+    // JiltvPaint::layers()).
+    const auto descent = QFontMetricsF(this->textFont()).descent();
+    const int inPicture =
+        qRound((pad + this->getRect().height() - descent) * this->dpr_);
+    const int row = this->fontBaselineRow(painter, top) - inPicture;
+    return (row - t.dy()) / t.m22();
 }
 
 QFont TextLayoutElement::textFont() const
@@ -1945,6 +1989,12 @@ QRegion TextLayoutElement::paintAnimated(QPainter &painter, qreal yOffset,
     // On whole pixels, so the name doesn't shift when the painter's smoothing
     // changes (e.g. when the mouse moves in or out of the window)
     rect = snapRectToDevicePixels(QRectF(rect), painter);
+    if (this->fontOverride_)
+    {
+        rect.moveTop(this->fontPictureTop(
+            painter, this->getRect().y() + yOffset - this->fontShift_,
+            margins.top()));
+    }
 
     // Where a piece of the whole picture (`full` pixels) lands in `rect`.
     const QSize full = layers ? layers->size : paintPixmap.size();
