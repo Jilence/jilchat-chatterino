@@ -71,6 +71,7 @@
 #include "util/IncognitoBrowser.hpp"
 #include "util/MultiChannel.hpp"
 #include "util/QMagicEnum.hpp"
+#include "util/ReloadBadges.hpp"
 #include "util/Twitch.hpp"
 #include "util/Variant.hpp"
 #include "widgets/buttons/LabelButton.hpp"
@@ -7617,6 +7618,11 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
         break;
         case Link::Reconnect: {
             this->underlyingChannel_.get()->reconnect();
+        }
+        break;
+        case Link::ToggleBadgeReloadDetails: {
+            toggleBadgeReloadDetails(this->underlyingChannel_,
+                                     layout->getMessagePtr(), link.value);
         }
         break;
         case Link::ReplyToMessage: {

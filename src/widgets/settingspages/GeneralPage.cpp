@@ -1430,6 +1430,13 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"limerino"})
         ->setTooltip("Founder and event badges.")
         ->addTo(layout);
+    SettingWidget::checkbox("Summarize badge reloads", s.summarizeBadgeReloads)
+        ->addKeywords({"reload", "f5", "refresh", "badges"})
+        ->setTooltip("Reloading badges (F5) shows one message with how many "
+                     "providers were reloaded and how many failed, instead of "
+                     "one message per provider. The arrow next to it shows "
+                     "the full list.")
+        ->addTo(layout);
     layout.addSeparator();
     SettingWidget::checkbox("Use custom FrankerFaceZ moderator badges",
                             s.useCustomFfzModeratorBadges)

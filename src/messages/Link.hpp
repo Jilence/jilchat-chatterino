@@ -36,6 +36,9 @@ public:
         AutoModReviewTimeout,
         AutoModReviewBan,
         AutoModReviewRetry,
+        /// Folds the list of a badge reload summary out or in; the value is
+        /// the summary's key (see util/ReloadBadges.hpp)
+        ToggleBadgeReloadDetails,
     };
 
     Link();

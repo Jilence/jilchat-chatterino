@@ -617,6 +617,9 @@ public:
     BoolSetting showBadgesEnhancer = {"/appearance/badges/enhancer", false};
     BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", false};
     BoolSetting showBadgesLimerino = {"/appearance/badges/limerino", false};
+    /// One message for a badge reload (F5) instead of one per provider
+    BoolSetting summarizeBadgeReloads = {"/appearance/badges/summarizeReloads",
+                                         false};
     BoolSetting showSelectBadgeButton = {"/client/showSelectBadgeButton", true};
     BoolSetting animateSevenTVBadges = {"/appearance/badges/animateSeventv",
                                         true};
