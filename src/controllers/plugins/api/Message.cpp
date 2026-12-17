@@ -172,6 +172,7 @@ void setLinkOn(MessageElement *el, const Link &link)
         case Link::AutoModReviewBan:
         case Link::AutoModReviewRetry:
         case Link::ToggleBadgeReloadDetails:
+        case Link::ToggleUserListDetails:
             throw std::runtime_error("Invalid link type. How'd this happen?");
     }
     el->setTooltip(tooltip);

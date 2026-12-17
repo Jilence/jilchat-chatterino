@@ -1,0 +1,1 @@
+- Added Summarize joined and parted users option. Joins and parts show as e.g. 12 users joined, with an arrow that folds the names out and in.

@@ -17,6 +17,7 @@
 namespace chatterino {
 
 class Channel;
+struct Message;
 
 class ChannelChatters
 {
@@ -43,6 +44,12 @@ public:
     void setMentionFlag(MessageElementFlag flag);
 
     static constexpr int maxChatterColorCount = 5000;
+
+    /// Folds the names of the joined/parted summary `message` (link value
+    /// `key`) out or in, by replacing it in `channel`. GUI thread.
+    static void toggleUserList(const std::shared_ptr<Channel> &channel,
+                               const std::shared_ptr<const Message> &message,
+                               const QString &key);
 
 private:
     Channel &channel_;

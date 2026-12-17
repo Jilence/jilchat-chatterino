@@ -63,6 +63,7 @@
 #    include "singletons/ThemeVideo.hpp"
 #    include "singletons/ThemeVideoDecoder.hpp"
 #endif
+#include "common/ChannelChatters.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/AnimatedPaintTick.hpp"
 #include "util/Clipboard.hpp"
@@ -7623,6 +7624,11 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
         case Link::ToggleBadgeReloadDetails: {
             toggleBadgeReloadDetails(this->underlyingChannel_,
                                      layout->getMessagePtr(), link.value);
+        }
+        break;
+        case Link::ToggleUserListDetails: {
+            ChannelChatters::toggleUserList(
+                this->underlyingChannel_, layout->getMessagePtr(), link.value);
         }
         break;
         case Link::ReplyToMessage: {

@@ -1673,6 +1673,14 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             "chat, only available when chat has less than 1000 users")
         ->addTo(layout);
 
+    SettingWidget::checkbox("Summarize joined and parted users",
+                            s.summarizeJoinsAndParts)
+        ->addKeywords({"joins", "parts", "joined", "parted", "users"})
+        ->setTooltip("Show how many users joined or parted, e.g. \"12 users "
+                     "joined.\", instead of their names. The arrow next to it "
+                     "shows the names.")
+        ->addTo(layout);
+
     SettingWidget::checkbox(
         "Automatically close user popup when it loses focus",
         s.autoCloseUserPopup)
