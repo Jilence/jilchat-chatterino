@@ -635,6 +635,7 @@ void Split::addShortcuts()
                  }
              }
 
+             summarizeReloads(this->getChannel());
              if (reloadChannel)
              {
                  this->header_->reloadChannelEmotes();

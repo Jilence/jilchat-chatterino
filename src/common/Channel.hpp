@@ -16,6 +16,7 @@
 #include <QString>
 #include <QTimer>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -132,6 +133,11 @@ public:
 
     void addSystemMessage(const QString &contents);
     void addSystemMessage(const QString &contents, const QString &timeoutUser);
+
+    /// While set, addSystemMessage(contents) hands the text to it first; if
+    /// it returns true the message is not added (e.g. collected for a
+    /// summary). GUI thread.
+    std::function<bool(const QString &)> systemMessageInterceptor;
 
     /// Inserts the given messages in order by Message::timestamp.
     void fillInMissingMessages(const std::vector<MessagePtr> &messages);

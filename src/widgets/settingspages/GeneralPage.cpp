@@ -1430,6 +1430,14 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"limerino"})
         ->setTooltip("Founder and event badges.")
         ->addTo(layout);
+    SettingWidget::checkbox("Summarize badge and emote reloads",
+                            s.summarizeBadgeReloads)
+        ->addKeywords({"reload", "f5", "refresh", "badges", "emotes"})
+        ->setTooltip("Reloading (F5) shows one message for the badges and one "
+                     "for the emotes, with how many were reloaded and how many "
+                     "failed, instead of one message per provider. The arrow "
+                     "next to each shows the full list.")
+        ->addTo(layout);
     layout.addSeparator();
     SettingWidget::checkbox("Use custom FrankerFaceZ moderator badges",
                             s.useCustomFfzModeratorBadges)
@@ -1664,6 +1672,14 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip(
             "Show a Twitch system message stating what users have left the "
             "chat, only available when chat has less than 1000 users")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Summarize joined and parted users",
+                            s.summarizeJoinsAndParts)
+        ->addKeywords({"joins", "parts", "joined", "parted", "users"})
+        ->setTooltip("Show how many users joined or parted, e.g. \"12 users "
+                     "joined.\", instead of their names. The arrow next to it "
+                     "shows the names.")
         ->addTo(layout);
 
     SettingWidget::checkbox(

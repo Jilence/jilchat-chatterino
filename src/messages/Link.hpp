@@ -36,6 +36,12 @@ public:
         AutoModReviewTimeout,
         AutoModReviewBan,
         AutoModReviewRetry,
+        /// Folds the list of a badge reload summary out or in; the value is
+        /// the summary's key (see util/ReloadBadges.hpp)
+        ToggleBadgeReloadDetails,
+        /// Folds the names of a joined/parted users summary out or in; the
+        /// value is the summary's key (see ChannelChatters)
+        ToggleUserListDetails,
     };
 
     Link();

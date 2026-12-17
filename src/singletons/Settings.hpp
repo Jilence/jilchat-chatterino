@@ -617,6 +617,9 @@ public:
     BoolSetting showBadgesEnhancer = {"/appearance/badges/enhancer", false};
     BoolSetting showBadgesBadgeHQ = {"/appearance/badges/badgehq", false};
     BoolSetting showBadgesLimerino = {"/appearance/badges/limerino", false};
+    /// One message for a badge reload (F5) instead of one per provider
+    BoolSetting summarizeBadgeReloads = {"/appearance/badges/summarizeReloads",
+                                         false};
     BoolSetting showSelectBadgeButton = {"/client/showSelectBadgeButton", true};
     BoolSetting animateSevenTVBadges = {"/appearance/badges/animateSeventv",
                                         true};
@@ -659,6 +662,10 @@ public:
                                           true};
     BoolSetting showJoins = {"/behaviour/showJoins", false};
     BoolSetting showParts = {"/behaviour/showParts", false};
+    /// "12 users joined." with an arrow to fold the names out, instead of
+    /// the names
+    BoolSetting summarizeJoinsAndParts = {"/behaviour/summarizeJoinsAndParts",
+                                          false};
     FloatSetting mouseScrollMultiplier = {"/behaviour/mouseScrollMultiplier",
                                           1.0};
     BoolSetting autoCloseUserPopup = {"/behaviour/autoCloseUserPopup", true};

@@ -265,6 +265,11 @@ size_t Channel::messageLimit() const
 
 void Channel::addSystemMessage(const QString &contents)
 {
+    if (this->systemMessageInterceptor &&
+        this->systemMessageInterceptor(contents))
+    {
+        return;
+    }
     auto msg = makeSystemMessage(contents);
     this->addMessage(msg, MessageContext::Original);
 }

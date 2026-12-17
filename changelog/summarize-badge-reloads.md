@@ -1,0 +1,1 @@
+- Added Summarize badge and emote reloads option. Reloading with F5 shows one message for the badges and one for the emotes, with how many were reloaded and how many failed, and an arrow that folds the full list out and in.
