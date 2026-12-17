@@ -1765,8 +1765,8 @@ void TextLayoutElement::paint(QPainter &painter,
         const auto t = painter.deviceTransform();
         const auto row = this->fontBaselineRow(
             painter, this->getRect().y() - this->fontShift_);
-        painter.drawText(
-            QPointF(this->getRect().x(), (row - t.dy()) / t.m22()), text);
+        painter.drawText(QPointF(this->getRect().x(), (row - t.dy()) / t.m22()),
+                         text);
     }
     else if (this->getRect().height() > std::ceil(metrics.height()))
     {
@@ -1796,13 +1796,11 @@ void TextLayoutElement::setFontOverride(QFont font, qreal shift,
     this->chatBaseline_ = chatBaseline;
     // The renderer draws the name from the box's bottom up by the font's own
     // descent; this moves that onto the chat font's baseline.
-    this->fontShift_ =
-        shift + (QFontMetricsF(font).descent() - chatBaseline);
+    this->fontShift_ = shift + (QFontMetricsF(font).descent() - chatBaseline);
     this->fontOverride_ = std::move(font);
 }
 
-int TextLayoutElement::fontBaselineRow(const QPainter &painter,
-                                       qreal top) const
+int TextLayoutElement::fontBaselineRow(const QPainter &painter, qreal top) const
 {
     // Qt draws text on whole device rows: the chat font's baseline, with
     // the name font moved by a fraction of a pixel (or drawn from a picture

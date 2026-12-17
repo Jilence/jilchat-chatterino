@@ -956,9 +956,10 @@ NameGeometry nameGeometry(const QFontMetricsF &metrics, const QString &nametag,
     const double pathRight =
         path.isEmpty() ? tightRight : path.boundingRect().right() - left;
     NameGeometry g;
-    g.boxWidth = std::max({advance, std::ceil(tightRight), std::ceil(pathRight)});
-    g.colonOffset =
-        lettersFromPath ? advance + std::max(0.0, pathRight - tightRight)
+    g.boxWidth =
+        std::max({advance, std::ceil(tightRight), std::ceil(pathRight)});
+    g.colonOffset = lettersFromPath
+                        ? advance + std::max(0.0, pathRight - tightRight)
                         : advance;
     return g;
 }
@@ -2529,8 +2530,8 @@ std::optional<NametagLayers> JiltvPaint::getGpuNametagLayers(
                     dpr;  // as in layers()
                 QPainterPath namePath;
                 namePath.addText(padding, baseline, font, nametag);
-                const auto geometry = nameGeometry(metrics, nametag, padding,
-                                                   namePath, stroked);
+                const auto geometry =
+                    nameGeometry(metrics, nametag, padding, namePath, stroked);
                 QImage colonPixels = blank(name->crop);
                 {
                     QPainter p(&colonPixels);

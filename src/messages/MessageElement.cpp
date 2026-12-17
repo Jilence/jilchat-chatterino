@@ -1499,9 +1499,8 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 // sits this far above the bottom of a plain word's box.
                 // Taller letters get a taller box.
                 chatBaseline = size.height() - metrics.ascent();
-                size.setHeight(
-                    std::max(size.height(),
-                             std::ceil(own.ascent() + chatBaseline)));
+                size.setHeight(std::max(
+                    size.height(), std::ceil(own.ascent() + chatBaseline)));
             }
             auto width = size.width();
 
