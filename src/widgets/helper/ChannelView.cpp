@@ -11,6 +11,7 @@
 #endif
 
 #include "Application.hpp"
+#include "common/ChannelChatters.hpp"
 #include "common/Common.hpp"
 #include "common/Credentials.hpp"
 #include "common/network/NetworkRequest.hpp"
@@ -63,7 +64,6 @@
 #    include "singletons/ThemeVideo.hpp"
 #    include "singletons/ThemeVideoDecoder.hpp"
 #endif
-#include "common/ChannelChatters.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/AnimatedPaintTick.hpp"
 #include "util/Clipboard.hpp"
