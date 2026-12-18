@@ -99,7 +99,7 @@ MessagePtr makeUserListSummary(const QString &key, const UserListSummary &s,
         }
     }
 
-    const auto full = text % u' ' % s.users.join(u", ");
+    const QString full = text % u' ' % s.users.join(u", ");
     builder.message().messageText = full;
     builder.message().searchText = full;
     return builder.release();
