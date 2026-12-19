@@ -1,0 +1,1 @@
+- Fixed vanity dialog tabs being cut off. The dialog is now wide enough for every tab label, even with few badges shown in the preview.
