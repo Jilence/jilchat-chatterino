@@ -33,6 +33,7 @@
 #include "singletons/Settings.hpp"
 #include "util/PostToThread.hpp"
 
+#include <QCoreApplication>
 #include <QHash>
 #include <QString>
 #include <QStringBuilder>
@@ -248,10 +249,11 @@ void endSession(const std::shared_ptr<ReloadSession> &s)
     const auto it = map.find(channel.get());
     // A timer of the session may be calling this: let go of it later.
     QTimer::singleShot(
-        0, [keep = s,
-            interceptor =
-                channel ? std::exchange(channel->systemMessageInterceptor, {})
-                        : std::function<bool(const QString &)>{}] {});
+        0, qApp,
+        [keep = s,
+         interceptor =
+             channel ? std::exchange(channel->systemMessageInterceptor, {})
+                     : std::function<bool(const QString &)>{}] {});
     if (it != map.end() && it->second == s)
     {
         map.erase(it);
