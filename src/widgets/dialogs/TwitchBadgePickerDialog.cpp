@@ -2290,6 +2290,7 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     this->orderTabButton_ = makeTab(extraTabRow, "Order", View::Order);
     tabRows->addLayout(extraTabRow);
     this->mainLayout_->addLayout(tabRows);
+    this->tabRows_ = tabRows;
 
     this->searchInput_ = new QLineEdit(container);
     this->searchInput_->setObjectName("TwitchBadgePickerSearch");
@@ -3592,8 +3593,10 @@ void TwitchBadgePickerDialog::applyPreviewDialogWidth(int contentPixelWidth)
 {
     const auto scale = this->scale();
     const int chrome = contentHorizontalChrome(scale);
-    int targetPixelWidth = std::max(int(DEFAULT_DIALOG_SIZE.width() * scale),
-                                    contentPixelWidth + chrome);
+    // Wide enough for the preview and for every tab label
+    int targetPixelWidth =
+        std::max({int(DEFAULT_DIALOG_SIZE.width() * scale),
+                  contentPixelWidth + chrome, this->tabRowsWidth()});
 
     if (const auto *screen = QGuiApplication::primaryScreen())
     {
@@ -4147,6 +4150,37 @@ void TwitchBadgePickerDialog::refreshStyle()
                                  QString::number(scrollbarRadius),
                                  QString::number(scrollbarMinHeight),
                                  QString::number(inputMinHeight)));
+}
+
+int TwitchBadgePickerDialog::tabRowsWidth() const
+{
+    if (this->tabRows_ == nullptr)
+    {
+        return 0;
+    }
+    int widest = 0;
+    for (int i = 0; i < this->tabRows_->count(); ++i)
+    {
+        const auto *row = this->tabRows_->itemAt(i)->layout();
+        if (row == nullptr)
+        {
+            continue;
+        }
+        int width = 0;
+        int buttons = 0;
+        for (int j = 0; j < row->count(); ++j)
+        {
+            if (const auto *button = row->itemAt(j)->widget())
+            {
+                width += button->sizeHint().width();
+                ++buttons;
+            }
+        }
+        width += std::max(0, buttons - 1) * row->spacing();
+        widest = std::max(widest, width);
+    }
+    const auto margins = this->mainLayout_->contentsMargins();
+    return widest + margins.left() + margins.right();
 }
 
 void TwitchBadgePickerDialog::applySizeConstraints()

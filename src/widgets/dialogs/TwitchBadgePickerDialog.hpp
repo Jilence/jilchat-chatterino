@@ -213,6 +213,8 @@ private:
     void selectColor(const QString &color);
     QString authTokenOrMessage();
     void applySizeConstraints();
+    /// The dialog width the widest tab row needs to show its labels whole
+    int tabRowsWidth() const;
     void updateSearchVisibility();
     void updatePreview();
     [[nodiscard]] MessagePtr buildPreviewMessage() const;
@@ -247,6 +249,8 @@ private:
     QPushButton *jiltvBadgeTabButton_{};
     QPushButton *jiltvFrameTabButton_{};
     QPushButton *jiltvFontTabButton_{};
+    /// The rows of tab buttons (QHBoxLayouts)
+    QVBoxLayout *tabRows_{};
     QWidget *searchRowWidget_{};
     QLineEdit *searchInput_{};
     Button *pinButton_{};
