@@ -1430,6 +1430,8 @@ Image::~Image()
 
     if (!this->frames_)
     {
+        // the static empty image is destroyed after the QApplication is gone,
+        // so this must not reach the isGuiThread call below
         return;
     }
 
@@ -1561,7 +1563,6 @@ ImagePtr getEmptyImagePtr()
 
 Image::Image()
     : empty_(true)
-    , frames_(std::make_unique<detail::Frames>())
 {
 }
 
@@ -1621,6 +1622,11 @@ void Image::usePaintClock()
 std::optional<QPixmap> Image::pixmapOrLoad() const
 {
     assertInGuiThread();
+
+    if (!this->frames_)
+    {
+        return std::nullopt;
+    }
 
     this->lastUsed_ = std::chrono::steady_clock::now();
 

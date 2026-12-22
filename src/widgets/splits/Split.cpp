@@ -13,12 +13,15 @@
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/notifications/NotificationController.hpp"
+#include "player/PlayerChannel.hpp"
+#include "player/StreamPlayer.hpp"
 #include "providers/kick/KickAccount.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/twitch/ChannelManagement.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchCommon.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "providers/youtube/YouTubeChannel.hpp"
 #include "singletons/Fonts.hpp"
@@ -51,6 +54,7 @@
 #include "widgets/OverlayWindow.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/DraggedSplit.hpp"
+#include "widgets/splits/PlayerView.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/splits/SplitHeader.hpp"
 #include "widgets/splits/SplitInput.hpp"
@@ -78,6 +82,7 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 using namespace Qt::Literals;
 
@@ -579,6 +584,11 @@ void Split::addShortcuts()
              this->openWithCustomScheme();
              return "";
          }},
+        {"openPlayer",
+         [this](const std::vector<QString> &) -> QString {
+             this->openPlayer();
+             return "";
+         }},
         {"openPlayerInBrowser",
          [this](const std::vector<QString> &) -> QString {
              this->openBrowserPlayer();
@@ -934,6 +944,12 @@ Split::~Split()
     this->roomModeChangedConnection_.disconnect();
     this->channelIDChangedConnection_.disconnect();
     this->indirectChannelChangedConnection_.disconnect();
+    if (this->playerView_ != nullptr)
+    {
+        // the player is deleted after our signals, it shouldn't use them
+        QObject::disconnect(&this->playerView_->player(), nullptr, this,
+                            nullptr);
+    }
 }
 
 void Split::scheduleDeferredTwitchRefresh(bool interactive)
@@ -1752,6 +1768,12 @@ void Split::updateBannerVisibility()
 
 void Split::refreshInputState(const QString &inputText)
 {
+    if (this->playerView_ != nullptr)
+    {
+        this->input_->hide();
+        return;
+    }
+
     if (getSettings()->showEmptyInput)
     {
         // We always show the input regardless of the text, so we can early out here
@@ -1778,6 +1800,11 @@ void Split::openChannelInBrowserPlayer(ChannelPtr channel)
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
         openStreamUrl(TWITCH_PLAYER_URL.arg(twitchChannel->getName()));
+    }
+    else if (auto *pc = dynamic_cast<PlayerChannel *>(channel.get());
+             pc && pc->platform() == PlayerChannel::Platform::Twitch)
+    {
+        openStreamUrl(TWITCH_PLAYER_URL.arg(pc->getName()));
     }
 }
 
@@ -2120,6 +2147,8 @@ void Split::setChannel(IndirectChannel newChannel)
         this->autoModReviewBar_->setActive(false);
     }
     this->view_->setChannel(newChannel.get());
+    this->updatePlayer();
+
     if (isAutoMod)
     {
         if (this->autoModReviewBar_ == nullptr)
@@ -2271,6 +2300,93 @@ void Split::updateChannelConnections()
     }
 
     this->updateKickPredictionBanner();
+}
+
+void Split::updatePlayer()
+{
+    auto channel =
+        std::dynamic_pointer_cast<PlayerChannel>(this->channel_.get());
+
+    if (this->playerView_ != nullptr)
+    {
+        if (channel && this->playerView_->channel().isSameStream(*channel))
+        {
+            return;
+        }
+
+        this->playerOptions_ = this->playerView_->player().options();
+        const bool hadFocus = this->playerView_->hasFocus();
+        delete std::exchange(this->playerView_, nullptr);
+
+        if (!channel)
+        {
+            this->setFocusProxy(this->input_->ui_.textEdit);
+            this->view_->show();
+            this->mpsOverlay_->show();
+            this->refreshInputState(this->input_->getInputText());
+            if (hadFocus)
+            {
+                this->setFocus();
+            }
+        }
+    }
+
+    if (!channel)
+    {
+        this->playerChanged.invoke();
+        return;
+    }
+
+    const bool hadFocus = this->input_->ui_.textEdit->hasFocus();
+    this->playerView_ = new PlayerView(
+        channel,
+        this->playerOptions_.value_or(
+            PlayerOptions{.volume = getSettings()->playerVolume}),
+        this);
+    // below the split overlay
+    this->playerView_->stackUnder(this->overlay_);
+    this->vbox_->addWidget(this->playerView_, 1);
+    this->playerView_->show();
+
+    QObject::connect(this->playerView_, &PlayerView::focused, this, [this] {
+        this->focused.invoke();
+    });
+    QObject::connect(this->playerView_, &PlayerView::focusLost, this, [this] {
+        this->focusLost.invoke();
+    });
+    QObject::connect(&this->playerView_->player(),
+                     &StreamPlayer::optionsChanged, this, [this] {
+                         // new players start with the same volume
+                         getSettings()->playerVolume =
+                             this->playerView_->player().options().volume;
+                         // Queue up save because: Player options changed
+                         getApp()->getWindows()->queueSave();
+                         this->playerChanged.invoke();
+                     });
+    QObject::connect(&this->playerView_->player(), &StreamPlayer::changed, this,
+                     [this] {
+                         this->playerChanged.invoke();
+                     });
+
+    this->view_->hide();
+    this->mpsOverlay_->hide();
+    this->refreshInputState({});
+    this->setFocusProxy(this->playerView_);
+    if (hadFocus)
+    {
+        this->setFocus();
+    }
+    this->playerChanged.invoke();
+}
+
+PlayerView *Split::getPlayerView() const
+{
+    return this->playerView_;
+}
+
+void Split::setPlayerOptions(PlayerOptions options)
+{
+    this->playerOptions_ = std::move(options);
 }
 
 void Split::setAutoModChannelFilter(QString channel)
@@ -2661,6 +2777,15 @@ void Split::popup()
 
     auto *split = new Split(window.getNotebook().getOrAddSelectedPage());
 
+    if (this->playerView_ != nullptr)
+    {
+        split->setPlayerOptions(this->playerView_->player().options());
+        // don't play it twice
+        this->playerView_->player().pause();
+        // the usual size is made for chats
+        window.resize(this->width(), this->height() + int(NOTEBOOK_TAB_HEIGHT *
+                                                          window.scale()));
+    }
     split->setChannel(this->getIndirectChannel());
     split->setModerationMode(this->getModerationMode());
     split->setFilters(this->getFilters());
@@ -2676,6 +2801,11 @@ OverlayWindow *Split::overlayWindow()
 
 void Split::showOverlayWindow()
 {
+    if (this->playerView_ != nullptr)
+    {
+        return;
+    }
+
     if (!this->overlayWindow_)
     {
         this->overlayWindow_ =
@@ -2705,6 +2835,10 @@ void Split::openInBrowser()
     {
         QDesktopServices::openUrl(yt->streamUrl());
     }
+    else if (auto *pc = dynamic_cast<PlayerChannel *>(channel.get()))
+    {
+        openStreamUrl(pc->streamUrl());
+    }
 }
 
 void Split::openWhispersInBrowser()
@@ -2717,6 +2851,27 @@ void Split::openWhispersInBrowser()
 void Split::openBrowserPlayer()
 {
     this->openChannelInBrowserPlayer(this->getSelectedChannel());
+}
+
+void Split::openPlayer()
+{
+    if (!HAVE_STREAM_PLAYER)
+    {
+        return;
+    }
+
+    if (auto channel = PlayerChannel::fromChat(*this->getSelectedChannel()))
+    {
+        this->openPlayerRequested.invoke(std::move(channel));
+    }
+}
+
+void Split::openChat()
+{
+    if (this->playerView_ != nullptr)
+    {
+        this->openSplitRequested.invoke(this->playerView_->channel().chat());
+    }
 }
 
 void Split::openModViewInBrowser()
@@ -2779,6 +2934,11 @@ void Split::openInStreamlink()
         }
         return;
     }
+    if (auto *pc = dynamic_cast<PlayerChannel *>(chan.get()))
+    {
+        openStreamlinkForChannelOrUrl(pc->streamUrl());
+        return;
+    }
     this->openChannelInStreamlink(chan->getName());
 }
 
@@ -2796,6 +2956,10 @@ void Split::openWithCustomScheme()
     else if (auto *yt = dynamic_cast<YouTubeChannel *>(channel))
     {
         openInCustomPlayer(yt->streamUrl(), u"");
+    }
+    else if (auto *pc = dynamic_cast<PlayerChannel *>(channel))
+    {
+        openInCustomPlayer(pc->streamUrl(), u"");
     }
 }
 
@@ -2858,7 +3022,8 @@ void Split::openSubPage()
 
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        QDesktopServices::openUrl(twitchChannel->subscriptionUrl());
+        QDesktopServices::openUrl(
+            twitchChannelSubscriptionURL(twitchChannel->getName()));
     }
 }
 
@@ -2886,6 +3051,11 @@ QList<QUuid> Split::getFilters() const
 
 void Split::showSearch(bool singleChannel)
 {
+    if (singleChannel && this->playerView_ != nullptr)
+    {
+        return;
+    }
+
     auto *popup = new SearchPopup(this, this);
     popup->setAttribute(Qt::WA_DeleteOnClose);
 
@@ -2906,7 +3076,8 @@ void Split::showSearch(bool singleChannel)
             return;
         }
 
-        if (split->channel_.getType() == Channel::Type::TwitchAutomod)
+        if (split->channel_.getType() == Channel::Type::TwitchAutomod ||
+            split->playerView_ != nullptr)
         {
             return;
         }
@@ -2925,12 +3096,18 @@ void Split::showSearch(bool singleChannel)
 
 void Split::reconnect()
 {
+    if (this->playerView_ != nullptr)
+    {
+        this->playerView_->player().reload();
+        return;
+    }
+
     this->getChannel()->reconnect();
 }
 
 void Split::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (getSettings()->imageUploaderEnabled &&
+    if (getSettings()->imageUploaderEnabled && this->playerView_ == nullptr &&
         (event->mimeData()->hasImage() || event->mimeData()->hasUrls()))
     {
         event->acceptProposedAction();
@@ -2943,7 +3120,7 @@ void Split::dragEnterEvent(QDragEnterEvent *event)
 
 void Split::dropEvent(QDropEvent *event)
 {
-    if (getSettings()->imageUploaderEnabled &&
+    if (getSettings()->imageUploaderEnabled && this->playerView_ == nullptr &&
         (event->mimeData()->hasImage() || event->mimeData()->hasUrls()))
     {
         this->input_->ui_.textEdit->imagePasted.invoke(event->mimeData());
@@ -3000,6 +3177,10 @@ SplitDescriptor Split::buildDescriptor() const
 
     auto chan = this->getIndirectChannel();
     descriptor.setChannel(chan);
+    if (this->playerView_ != nullptr)
+    {
+        descriptor.playerOptions = this->playerView_->player().options();
+    }
 
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(chan.get().get()))
     {

@@ -345,8 +345,8 @@ void YouTubeMessageBuilder::buildSuperChat(const YouTubeChatItem &item,
                            : userColor;
     auto *nameElement = this->emplace<TextElement>(
         youtubeDisplayName(item.authorName),
-        MessageElementFlags{MessageElementFlag::Username}, nameColor,
-        FontStyle::ChatMediumBold);
+        MessageElementFlags{MessageElementFlag::Username},
+        MessageColor::username(nameColor), FontStyle::ChatMediumBold);
     if (!item.authorName.isEmpty())
     {
         nameElement->setLink({Link::UserInfo, item.authorName});
@@ -394,8 +394,8 @@ void YouTubeMessageBuilder::buildMembership(const YouTubeChatItem &item,
     {
         auto *nameElement = this->emplace<TextElement>(
             youtubeDisplayName(item.authorName),
-            MessageElementFlags{MessageElementFlag::Username}, userColor,
-            FontStyle::ChatMediumBold);
+            MessageElementFlags{MessageElementFlag::Username},
+            MessageColor::username(userColor), FontStyle::ChatMediumBold);
         nameElement->setLink({Link::UserInfo, item.authorName});
     }
 
@@ -423,7 +423,7 @@ void YouTubeMessageBuilder::appendUsername(const QString &displayName,
 {
     auto *element = this->emplace<TextElement>(
         displayName % u':', MessageElementFlags{MessageElementFlag::Username},
-        color, FontStyle::ChatMediumBold);
+        color.asUsernameColor(), FontStyle::ChatMediumBold);
     element->setLink({Link::UserInfo, linkName});
 }
 

@@ -1187,18 +1187,10 @@ void PinnedMessageBanner::updateTimer()
     QString countdownStr;
     if (this->endsAt_.has_value())
     {
-        qint64 remaining = now.secsTo(*this->endsAt_);
-        if (remaining <= 0)
-        {
-            countdownStr = "Expired";
-            this->countdownTimer_->stop();
-            if (this->twitchChannel_)
-                this->twitchChannel_->refreshPinnedMessage();
-        }
-        else
-        {
-            countdownStr = formatRemaining(remaining);
-        }
+        // The channel removes the pin once it expires. Round up so that 0:00
+        // isn't shown for the last second.
+        qint64 remainingMs = std::max<qint64>(now.msecsTo(*this->endsAt_), 0);
+        countdownStr = formatRemaining((remainingMs + 999) / 1000);
     }
 
     this->timeText_ =

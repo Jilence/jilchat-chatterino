@@ -25,7 +25,7 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class HomiesBadges final
 {
 public:
-    HomiesBadges();
+    void initialize();
 
     void startLoading();
     /// @param onDone called once the answer is there, with whether loading

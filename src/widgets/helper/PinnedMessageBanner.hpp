@@ -91,6 +91,7 @@ private:
 
     std::optional<QDateTime> endsAt_;
     std::optional<QDateTime> pinnedAt_;
+    /// The channel of the pin, for the badges of its author
     TwitchChannel *twitchChannel_{};
     QTimer *countdownTimer_{};
 

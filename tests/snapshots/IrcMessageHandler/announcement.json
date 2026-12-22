@@ -154,11 +154,11 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
-                        "value": "Supinic"
+                        "value": "supinic"
                     },
                     "style": "ChatMediumBold",
                     "tooltip": "",
@@ -196,8 +196,8 @@
             "loginName": "supinic",
             "messageText": "mm test lol",
             "searchText": "supinic  supinic: mm test lol ",
-            "timestamp": "2022-03-31T21:30:19Z",
             "timeoutUser": "",
+            "timestamp": "2022-03-31T21:30:19Z",
             "twitchBadgeInfos": {
                 "subscriber": "47"
             },

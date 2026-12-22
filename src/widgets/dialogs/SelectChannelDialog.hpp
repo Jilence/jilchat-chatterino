@@ -99,6 +99,9 @@ private:
 
         QLineEdit *tiktokName;
 
+        QComboBox *playerPlatform;
+        QLineEdit *playerName;
+
         QListWidget *multiView;
         QComboBox *multiIndicatorMode;
         QCheckBox *multiTintByPlatform;
@@ -111,6 +114,7 @@ private:
         QWidget *youtubePage;
         QWidget *tiktokPage;
         QWidget *multiPage;
+        QWidget *playerPage;
     } ui_{};
 
     EventFilter tabFilter_;

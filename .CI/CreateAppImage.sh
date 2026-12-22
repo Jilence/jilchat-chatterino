@@ -102,7 +102,8 @@ cp /usr/share/doc/libc6/copyright appdir/usr/share/doc/libc6/
 # linuxdeployqt only bundles the X11 platform plugin. Without the Wayland ones,
 # Qt can't start natively on Wayland ("Could not find the Qt platform plugin
 # \"wayland\"") and falls back to XWayland. Only the ones Qt has are passed.
-extra_plugins=""
+# multimedia is for the player splits
+extra_plugins="multimedia"
 for plugin in platforms/libqwayland-generic.so platforms/libqwayland-egl.so \
     wayland-decoration-client wayland-graphics-integration-client \
     wayland-shell-integration; do

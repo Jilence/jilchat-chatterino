@@ -23,6 +23,7 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 
+#include <algorithm>
 #include <span>
 
 using namespace Qt::Literals;
@@ -172,6 +173,17 @@ SplitDescriptor SplitDescriptor::loadFromJSON(const QJsonObject &root)
         descriptor.mcShowTwitchOverlays = data["showTwitchOverlays"].toBool();
         descriptor.mcCombinedViewerCount = data["combinedViewerCount"].toBool();
     }
+    else if (descriptor.type_ == u"player")
+    {
+        descriptor.playerPlatform =
+            PlayerChannel::platformFromString(data["platform"].toString());
+        const PlayerOptions defaults;
+        descriptor.playerOptions = PlayerOptions{
+            .quality = data["quality"].toString(),
+            .volume = std::clamp(data["volume"].toInt(defaults.volume), 0, 100),
+            .muted = data["muted"].toBool(defaults.muted),
+        };
+    }
 
     return descriptor;
 }
@@ -212,6 +224,15 @@ QJsonObject SplitDescriptor::toJson() const
         data.insert("tintByPlatform", this->mcTintByPlatform);
         data.insert("showTwitchOverlays", this->mcShowTwitchOverlays);
         data.insert("combinedViewerCount", this->mcCombinedViewerCount);
+    }
+    else if (this->type_ == u"player")
+    {
+        const auto options = this->playerOptions.value_or(PlayerOptions{});
+        data.insert("platform",
+                    PlayerChannel::platformToString(this->playerPlatform));
+        data.insert("quality", options.quality);
+        data.insert("volume", options.volume);
+        data.insert("muted", options.muted);
     }
     if (!this->autoModChannelFilter_.isEmpty())
     {
@@ -308,6 +329,13 @@ IndirectChannel SplitDescriptor::decodeChannel() const
             ptr->setActiveChannelIndex(this->mcIndex);
             return {std::move(ptr)};
         }
+        case Channel::Type::Player:
+            if (this->channelName_.isEmpty())
+            {
+                break;
+            }
+            return {std::make_shared<PlayerChannel>(this->channelName_,
+                                                    this->playerPlatform)};
         case Channel::Type::None:
         case Channel::Type::Direct:
         case Channel::Type::TwitchEnd:
@@ -355,6 +383,16 @@ void SplitDescriptor::setChannel(const IndirectChannel &chan)
                 this->mcTintByPlatform = mc->tintByPlatform();
                 this->mcShowTwitchOverlays = mc->showTwitchOverlays();
                 this->mcCombinedViewerCount = mc->combinedViewerCount();
+            }
+        }
+        break;
+
+        case Channel::Type::Player: {
+            this->channelName_ = chan.get()->getName();
+            auto *pc = dynamic_cast<PlayerChannel *>(chan.get().get());
+            if (pc)
+            {
+                this->playerPlatform = pc->platform();
             }
         }
         break;

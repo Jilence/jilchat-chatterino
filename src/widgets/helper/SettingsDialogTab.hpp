@@ -40,8 +40,16 @@ public:
     /// @param animate Fade to the new look. Off for the search, which
     /// changes the selection while typing.
     void setSelected(bool _selected, bool animate = true);
+
+    /// Returns the page if it has been initialized.
+    ///
+    /// If the page has not yet been initialized, this returns a null pointer.
+    SettingsPage *getPage() const;
+
+    /// Returns the page.
+    ///
+    /// If the page has not yet been initialized, this initializes the page.
     SettingsPage *page();
-    SettingsPage *createdPage() const;
     SettingsTabId id() const;
 
     const QString &name() const;

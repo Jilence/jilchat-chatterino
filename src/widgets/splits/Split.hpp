@@ -6,6 +6,7 @@
 
 #include "common/Aliases.hpp"
 #include "common/Channel.hpp"
+#include "player/PlayerOptions.hpp"
 #include "widgets/BaseWidget.hpp"
 #include "widgets/splits/SplitCommon.hpp"
 
@@ -29,6 +30,8 @@ class ChannelView;
 class MessageView;
 class SplitHeader;
 class PinnedMessageBanner;
+class PlayerChannel;
+class PlayerView;
 class PollBanner;
 class PredictionBanner;
 class SplitInput;
@@ -67,6 +70,8 @@ public:
     pajlada::Signals::NoArgSignal channelChanged;
     pajlada::Signals::NoArgSignal focused;
     pajlada::Signals::NoArgSignal focusLost;
+    /// The player was added, removed, started, stopped or muted
+    pajlada::Signals::NoArgSignal playerChanged;
 
     ChannelView &getChannelView();
     /// Whether a banner (pinned message, prediction or poll) is shown
@@ -91,6 +96,11 @@ public:
     /// The channel the /automod tab is filtered by, empty for all
     void setAutoModChannelFilter(QString channel);
     QString getAutoModChannelFilter() const;
+
+    /// Only set while this split shows a player instead of a chat
+    PlayerView *getPlayerView() const;
+    /// Used for the next player, this doesn't change a current one
+    void setPlayerOptions(PlayerOptions options);
 
     std::optional<bool> checkSpellingOverride() const;
     void setCheckSpellingOverride(std::optional<bool> override);
@@ -150,6 +160,8 @@ public:
 
     pajlada::Signals::Signal<Action> actionRequested;
     pajlada::Signals::Signal<ChannelPtr> openSplitRequested;
+    pajlada::Signals::Signal<std::shared_ptr<PlayerChannel>>
+        openPlayerRequested;
 
     pajlada::Signals::Signal<SplitDirection, Split *> insertSplitRequested;
 
@@ -213,6 +225,9 @@ private:
 
     void updateChannelConnections();
 
+    /// Switches between the chat and the player
+    void updatePlayer();
+
     IndirectChannel channel_;
 
     bool moderationMode_{};
@@ -232,6 +247,9 @@ private:
     QString lastPollBannerKey_;
     bool primingBannerState_{false};
 
+    // only created if this split shows a player (used by the header)
+    PlayerView *playerView_{};
+
     QVBoxLayout *const vbox_;
     SplitHeader *const header_;
     /// Created once the split shows the /automod tab
@@ -247,6 +265,7 @@ private:
     SplitInput *const input_;
     SplitOverlay *const overlay_;
     SplitMpsOverlay *mpsOverlay_{};
+    std::optional<PlayerOptions> playerOptions_;
 
     QPointer<OverlayWindow> overlayWindow_;
 
@@ -289,6 +308,8 @@ public Q_SLOTS:
     void openRewardQueue();
     void openWhispersInBrowser();
     void openBrowserPlayer();
+    void openPlayer();
+    void openChat();
     void openInStreamlink();
     void openWithCustomScheme();
     void setFiltersDialog();
