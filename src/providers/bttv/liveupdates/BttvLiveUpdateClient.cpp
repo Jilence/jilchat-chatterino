@@ -5,6 +5,7 @@
 #include "providers/bttv/liveupdates/BttvLiveUpdateClient.hpp"
 
 #include "Application.hpp"
+#include "messages/Emote.hpp"
 #include "providers/bttv/BttvBadges.hpp"
 #include "providers/bttv/BttvLiveUpdates.hpp"
 #include "providers/bttv/BttvPersonalEmotes.hpp"
@@ -88,15 +89,20 @@ void BttvLiveUpdateClient::onMessage(const QByteArray &msg)
         BttvPersonalEmotes::instance().setUserEmotes(message.userID,
                                                      message.emotes);
 
-        if (!message.hasBadge())
-        {
-            return;
-        }
-
         auto *app = tryGetApp();
         if (app)
         {
             auto *bttvBadges = app->getBttvBadges();
+            if (!message.hasBadge())
+            {
+                // The user turned their badge off
+                const UserId userID{message.userID};
+                if (const auto old = bttvBadges->getBadge(userID))
+                {
+                    bttvBadges->clearBadgeFromUser((*old)->id.string, userID);
+                }
+                return;
+            }
             auto badgeID = bttvBadges->registerBadge(message.badgeObject);
             bttvBadges->assignBadgeToUser(badgeID, UserId{message.userID});
         }

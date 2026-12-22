@@ -1,0 +1,1 @@
+- Fixed BetterTTV badges staying after being turned off. They disappear with the next update from BetterTTV instead of after a restart.
