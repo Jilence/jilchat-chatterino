@@ -333,6 +333,14 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->wydiosBadges->initialize();
     this->sevenOverlayBadges->initialize();
     this->moltorinoSupporterBadges->initialize();
+    this->jilChatBadges->initialize();
+    this->bluzyrinoBadges->initialize();
+    this->solrinoBadges->initialize();
+    this->bchatBadges->initialize();
+    this->chatleeBadges->initialize();
+    this->streamNookBadges->initialize();
+    this->enhancerBadges->initialize();
+    this->chatterinoBadges->initialize();
 
     this->bttvEmotes->loadEmotes();
     this->ffzEmotes->loadEmotes();

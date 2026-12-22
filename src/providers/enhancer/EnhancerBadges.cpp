@@ -100,7 +100,7 @@ void fail(const std::shared_ptr<Loading> &loading, bool *flag,
 
 }  // namespace
 
-EnhancerBadges::EnhancerBadges()
+void EnhancerBadges::initialize()
 {
     QTimer::singleShot(4000, QCoreApplication::instance(), [this] {
         this->load();

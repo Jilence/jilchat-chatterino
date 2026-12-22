@@ -101,7 +101,7 @@ EmotePtr ChatleeBadges::makeBadge(const QString &id, const QString &title,
     });
 }
 
-ChatleeBadges::ChatleeBadges()
+void ChatleeBadges::initialize()
 {
     this->catalogTimer_.setInterval(CATALOG_INTERVAL);
     QObject::connect(&this->catalogTimer_, &QTimer::timeout, this, [this] {

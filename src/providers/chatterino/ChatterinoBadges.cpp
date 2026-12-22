@@ -18,7 +18,7 @@
 
 namespace chatterino {
 
-ChatterinoBadges::ChatterinoBadges()
+void ChatterinoBadges::initialize()
 {
     this->loadChatterinoBadges();
 }

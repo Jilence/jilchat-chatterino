@@ -26,7 +26,8 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class StreamNookBadges final : public QObject
 {
 public:
-    StreamNookBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     /// The one badge StreamNook draws for this Twitch user id
     std::optional<EmotePtr> getBadge(const QString &userID) const;

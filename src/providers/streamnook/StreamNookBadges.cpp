@@ -48,7 +48,7 @@ ImageSet createBadgeImages(const QString &url)
 
 }  // namespace
 
-StreamNookBadges::StreamNookBadges()
+void StreamNookBadges::initialize()
 {
     this->refreshTimer_.setInterval(REFRESH_INTERVAL);
     QObject::connect(&this->refreshTimer_, &QTimer::timeout, this, [this] {

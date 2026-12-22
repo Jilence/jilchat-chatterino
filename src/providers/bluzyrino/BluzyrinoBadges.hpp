@@ -42,7 +42,8 @@ struct BluzyrinoBadge {
 class BluzyrinoBadges
 {
 public:
-    BluzyrinoBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     void startLoading();
     /// @param onDone called once the answer is there, with whether loading

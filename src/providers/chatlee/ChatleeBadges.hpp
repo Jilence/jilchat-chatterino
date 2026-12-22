@@ -28,7 +28,8 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class ChatleeBadges final : public QObject
 {
 public:
-    ChatleeBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     std::optional<EmotePtr> getBadge(const QString &userID) const;
 

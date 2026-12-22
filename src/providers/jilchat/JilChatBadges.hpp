@@ -23,7 +23,8 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class JilChatBadges
 {
 public:
-    JilChatBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     /// @param onDone called once the answer is there, with whether loading
     ///               worked; from any thread
