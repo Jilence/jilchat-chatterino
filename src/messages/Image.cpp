@@ -1623,11 +1623,8 @@ std::optional<QPixmap> Image::pixmapOrLoad() const
 {
     assertInGuiThread();
 
-    if (!this->frames_)
-    {
-        return std::nullopt;
-    }
-
+    // No frames yet (or expired ones) is no reason to stop here: load() is
+    // what gets them.
     this->lastUsed_ = std::chrono::steady_clock::now();
 
     this->load();
