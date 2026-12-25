@@ -655,6 +655,7 @@ public:
         "/emotes/preferredProviderChannels"};
     BoolSetting showBadgesSevenOverlay = {"/appearance/badges/7overlay", false};
     BoolSetting showBadgesBChat = {"/appearance/badges/bchat", false};
+    BoolSetting showBadgesModdex = {"/appearance/badges/moddex", false};
     /// Glide and fade tabs, pages, windows, splits and menus
     BoolSetting smoothAnimations{"/appearance/smoothAnimations", false};
     /// Dragging the main window onto Twitch chat in a browser docks it there

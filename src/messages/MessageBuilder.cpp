@@ -45,6 +45,7 @@
 #include "providers/jiltv/Jiltv.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
 #include "providers/links/LinkResolver.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/repetitions/RepeatedMessageDetector.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
@@ -1747,6 +1748,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
         MessageElementFlag::BadgeSevenOverlay,
         MessageElementFlag::BadgeBChat,
         MessageElementFlag::BadgeWydios,
+        MessageElementFlag::BadgeModdex,
         MessageElementFlag::BadgeSevenTV,
         MessageElementFlag::BadgeDankChat,
         MessageElementFlag::BadgeChatlee,
@@ -1774,6 +1776,7 @@ void MessageBuilder::refreshThirdPartyBadges(Message &message,
     builder.appendSevenOverlayBadges(message.userID);
     builder.appendBChatBadges(message.userID);
     builder.appendWydiosBadges(message.userID);
+    builder.appendModdexBadges(message.userID);
     builder.appendSeventvBadges(message.userID);
     builder.appendJiltvBadges(message.loginName, message.channelName);
     builder.appendDankChatBadges(message.userID);
@@ -2701,6 +2704,7 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         builder.appendSevenOverlayBadges(userID);
         builder.appendBChatBadges(userID);
         builder.appendWydiosBadges(userID);
+        builder.appendModdexBadges(userID);
         builder.appendSeventvBadges(userID);
         builder.appendJiltvBadges(builder->loginName, builder->channelName);
         builder.appendDankChatBadges(userID);
@@ -4448,6 +4452,19 @@ void MessageBuilder::appendBChatBadges(const QString &userID)
     }
 }
 
+void MessageBuilder::appendModdexBadges(const QString &userID)
+{
+    if (!getSettings()->showBadgesModdex)
+    {
+        return;
+    }
+    if (auto badge = getApp()->getModdexBadges()->getBadge(userID))
+    {
+        this->emplace<BadgeElement>(*badge, MessageElementFlag::BadgeModdex);
+        this->message().externalBadges.emplace_back((*badge)->name.string);
+    }
+}
+
 void MessageBuilder::appendStreamNookBadges(const QString &userID)
 {
     if (auto badge = getApp()->getStreamNookBadges()->getBadge(userID))
@@ -4843,6 +4860,7 @@ MessagePtr MessageBuilder::makeSelfBadgePreviewMessage(
     builder.appendSevenOverlayBadges(userId);
     builder.appendBChatBadges(userId);
     builder.appendWydiosBadges(userId);
+    builder.appendModdexBadges(userId);
     builder.appendSeventvBadges(userId);
     builder.appendJiltvBadges(loginName, builder->channelName);
     builder.appendDankChatBadges(userId);

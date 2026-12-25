@@ -419,6 +419,7 @@ private:
     void appendDankChatBadges(const QString &userID);
     void appendSolrinoBadges(const QString &userID);
     void appendSevenOverlayBadges(const QString &userID);
+    void appendModdexBadges(const QString &userID);
     void appendBChatBadges(const QString &userID);
     void appendChatleeBadges(const QString &userID);
     void appendWydiosBadges(const QString &userID);
