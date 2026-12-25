@@ -407,13 +407,14 @@ void Credentials::erase(const QString &provider, const QString &name_)
     {
         auto &instance = insecureInstance();
 
-        if (auto it = instance.object().find(name);
-            it != instance.object().end())
+        // object() is a copy, so it has to be put back
+        auto obj = instance.object();
+        if (obj.contains(name))
         {
-            instance.object().erase(it);
+            obj.remove(name);
+            instance.setObject(obj);
+            queueInsecureSave();
         }
-
-        queueInsecureSave();
     }
 }
 
