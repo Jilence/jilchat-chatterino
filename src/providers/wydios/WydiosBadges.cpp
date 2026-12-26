@@ -15,6 +15,7 @@
 #include <QJsonObject>
 #include <QUrl>
 
+#include <algorithm>
 #include <mutex>
 
 namespace chatterino {
@@ -22,8 +23,8 @@ namespace {
 
 static QUrl url("https://api.wydios.de/badges?platform=twitch");
 
-constexpr qsizetype MAX_PAYLOAD_SIZE = 1024 * 1024;
-constexpr int REFRESH_INTERVAL = 30 * 1000;
+constexpr qsizetype MAX_PAYLOAD_SIZE = 1 * 1024 * 1024;
+constexpr int REFRESH_INTERVAL = 60 * 60 * 1000;
 
 bool validUserId(const QString &id)
 {
@@ -54,8 +55,9 @@ std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
     const auto imageUrl36 = urls.value("36").toString();
     const auto imageUrl72 = urls.value("72").toString();
 
-    if (id.isEmpty() || name.isEmpty() || imageUrl18.isEmpty() ||
-        imageUrl36.isEmpty() || imageUrl72.isEmpty())
+    if (id.isEmpty() || slug.isEmpty() || name.isEmpty() || 
+        imageUrl18.isEmpty() || imageUrl36.isEmpty() || 
+        imageUrl72.isEmpty())
     {
         return nullptr;
     }
@@ -186,9 +188,18 @@ bool WydiosBadges::applyPayload(const QByteArray &payload)
                 continue;
             }
 
-            users[userID].push_back(badge);
+            auto &userBadges = users[userID];
+
+            if (std::find(userBadges.begin(), userBadges.end(), badge) == userBadges.end())
+            {
+                userBadges.push_back(badge);
+            }
         }
     }
+
+    qCDebug(chatterinoApp)
+        << "[Wydios] Loaded badges for"
+        << users.size() << "users";
 
     {
         std::unique_lock lock(this->mutex_);
@@ -213,7 +224,7 @@ void WydiosBadges::requestBadges()
 
     NetworkRequest(url)
         .header("Accept", "application/json")
-        .timeout(8000)
+        .timeout(10000)
         .caller(this)
         .onSuccess([this](const NetworkResult &result) {
             if (!this->applyPayload(result.getData()))
