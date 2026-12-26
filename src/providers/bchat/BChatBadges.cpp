@@ -64,7 +64,7 @@ EmotePtr makeBadge(const QString &id, const QJsonObject &badge)
 
 }  // namespace
 
-BChatBadges::BChatBadges()
+void BChatBadges::initialize()
 {
     QTimer::singleShot(4000, QCoreApplication::instance(), [this] {
         this->load();

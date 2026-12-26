@@ -71,7 +71,7 @@ EmotePtr makeBadgeEmote(const QJsonObject &badgeJson)
 
 }  // namespace
 
-BluzyrinoBadges::BluzyrinoBadges()
+void BluzyrinoBadges::initialize()
 {
     QTimer::singleShot(3500, [this] {
         this->startLoading();

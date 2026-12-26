@@ -150,7 +150,7 @@ EmotePtr makeBadge(const QJsonObject &object)
 
 }  // namespace
 
-SolrinoBadges::SolrinoBadges()
+void SolrinoBadges::initialize()
 {
     this->refreshTimer_.setInterval(REFRESH_INTERVAL);
     QObject::connect(&this->refreshTimer_, &QTimer::timeout, this, [this] {

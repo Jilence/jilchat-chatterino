@@ -46,6 +46,7 @@ set(CHATTERINO_THEME_VIDEO "AUTO" CACHE STRING "Enable video backgrounds for the
 set_property(CACHE CHATTERINO_THEME_VIDEO PROPERTY STRINGS AUTO ON OFF)
 option(CHATTERINO_CANVAS_PAINTER "Use Qt Canvas Painter for GPU chat rendering (Qt 6.11+); turned off when the module is missing" ON)
 option(CHATTERINO_SPELLCHECK "Enable spellchecking in Chatterino (requires Hunspell)" OFF)
+cmake_dependent_option(CHATTERINO_STREAM_PLAYER "Enable player splits for Twitch and Kick streams (requires Qt Multimedia)" ON BUILD_WITH_QT6 OFF)
 option(CHATTERINO_NIGHTLY_BUILD "Specifies whether this is a nightly build." OFF)
 
 option(CHATTERINO_SANITIZER_SUPPORT "Attempt to enable Sanitizer support on the test and app targets. Actual sanitizers can then be enabled with the SANITIZE_* options." OFF)
@@ -231,6 +232,10 @@ find_package(Qt${MAJOR_QT_VERSION} REQUIRED
     Charts
 )
 find_package(Qt${MAJOR_QT_VERSION} COMPONENTS Multimedia)
+
+if(CHATTERINO_STREAM_PLAYER)
+    find_package(Qt${MAJOR_QT_VERSION} REQUIRED COMPONENTS Multimedia)
+endif()
 
 find_package(Qt${MAJOR_QT_VERSION} COMPONENTS WidgetsPrivate QUIET)
 find_package(Qt${MAJOR_QT_VERSION} COMPONENTS NetworkPrivate QUIET)

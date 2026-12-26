@@ -89,7 +89,7 @@ jobs:
         # minutes: apt retries each download, and the whole install is tried
         # again after a pause before the job fails.
         run: |
-          PACKAGES="cmake g++ git pkg-config libboost-dev libnotify-dev libssl-dev libsecret-1-dev hunspell libhunspell-dev file fuse libfuse2 patchelf nasm meson ninja-build curl xz-utils"
+          PACKAGES="cmake g++ git pkg-config libboost-dev libnotify-dev libssl-dev libsecret-1-dev libpulse-dev hunspell libhunspell-dev file fuse libfuse2 patchelf nasm meson ninja-build curl xz-utils"
           if [ "${{ matrix.os }}" = "ubuntu-24.04" ] || [ "${{ matrix.os }}" = "ubuntu-26.04" ]; then
             PACKAGES="$PACKAGES libboost-json-dev"
           fi

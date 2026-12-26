@@ -68,7 +68,7 @@ EmotePtr makeJilChatBadge(const QJsonObject &badgeJson)
 
 }  // namespace
 
-JilChatBadges::JilChatBadges()
+void JilChatBadges::initialize()
 {
     this->loadJilChatBadges();
 

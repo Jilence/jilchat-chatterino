@@ -29,7 +29,8 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class SolrinoBadges final : public QObject
 {
 public:
-    SolrinoBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
     ~SolrinoBadges() override;
 
     std::optional<EmotePtr> getBadge(const QString &userID) const;

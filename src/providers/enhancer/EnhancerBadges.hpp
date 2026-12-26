@@ -23,7 +23,8 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class EnhancerBadges final
 {
 public:
-    EnhancerBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     /// The global Enhancer badges a Twitch user shows in chat, in Enhancer's
     /// order

@@ -78,11 +78,11 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffdaa521",
+                    "color": "username:#ffdaa521",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
-                        "value": "Mm2PL"
+                        "value": "mm2pl"
                     },
                     "style": "ChatMediumBold",
                     "tooltip": "",
@@ -134,8 +134,8 @@
             "loginName": "mm2pl",
             "messageText": "Kappa",
             "searchText": "mm2pl  mm2pl: Kappa ",
-            "timestamp": "2022-09-03T10:31:42Z",
             "timeoutUser": "",
+            "timestamp": "2022-09-03T10:31:42Z",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

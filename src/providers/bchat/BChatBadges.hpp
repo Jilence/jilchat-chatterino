@@ -24,7 +24,8 @@ using EmotePtr = std::shared_ptr<const Emote>;
 class BChatBadges final
 {
 public:
-    BChatBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     /// The BChat badges a Twitch user shows in chat, sorted by badge key
     std::vector<EmotePtr> getBadges(const QString &userID) const;

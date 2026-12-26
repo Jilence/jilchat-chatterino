@@ -44,6 +44,7 @@ Q_LOGGING_CATEGORY(chatterinoNotification, "chatterino.notification",
                    logThreshold);
 Q_LOGGING_CATEGORY(chatterinoImageuploader, "chatterino.imageuploader",
                    logThreshold);
+Q_LOGGING_CATEGORY(chatterinoPlayer, "chatterino.player", logThreshold);
 Q_LOGGING_CATEGORY(chatterinoUrlshortener, "chatterino.urlshortener",
                    logThreshold);
 Q_LOGGING_CATEGORY(chatterinoPronouns, "chatterino.pronouns", logThreshold);

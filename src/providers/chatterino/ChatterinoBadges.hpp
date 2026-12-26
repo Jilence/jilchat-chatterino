@@ -45,7 +45,8 @@ public:
 class ChatterinoBadges : public IChatterinoBadges
 {
 public:
-    ChatterinoBadges();
+    /// Starts loading the badges; called once when the app starts
+    void initialize();
 
     std::optional<EmotePtr> getBadge(const UserId &id) override;
 

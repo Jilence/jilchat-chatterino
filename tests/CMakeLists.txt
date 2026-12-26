@@ -37,7 +37,6 @@ set(test_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/BttvLiveUpdates.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Updates.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Filters.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/FolhinhaBadges.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/LinkParser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/InputCompletion.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/XDGDesktopFile.cpp
@@ -69,6 +68,9 @@ set(test_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/WebSocketPool.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/NativeMessaging.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/NotificationController.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/HlsPlaylist.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/PlayerChannel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/StreamBuffer.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ImageUploader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Image.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/JiltvCore.cpp
@@ -90,10 +92,20 @@ set(test_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/ChannelHelpers.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/ColorInput.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/BotCommandSuggestions.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ChatBadgeCycler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Helix.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/controllers/plugins/PluginTestApp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/controllers/plugins/LuaUtilitiesTest.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/Contributors.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/Markdown.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/RepeatedMessageDetector.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ClientPredicate.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/PinCommand.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/SeventvHiddenPaint.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/TranslationRequest.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/CommandUsage.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ChatColorCycler.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/ChannelPointsChartStore.cpp
     # Add your new file above this line!
 
     ${CMAKE_CURRENT_LIST_DIR}/src/lib/Snapshot.cpp

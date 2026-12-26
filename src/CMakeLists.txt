@@ -371,6 +371,8 @@ set(SOURCE_FILES
         controllers/plugins/api/Menu.hpp
         controllers/plugins/api/Message.cpp
         controllers/plugins/api/Message.hpp
+        controllers/plugins/api/TwitchAccountRef.cpp
+        controllers/plugins/api/TwitchAccountRef.hpp
         controllers/plugins/api/WebSocket.cpp
         controllers/plugins/api/WebSocket.hpp
         controllers/plugins/api/WindowManager.cpp
@@ -474,6 +476,26 @@ set(SOURCE_FILES
         messages/ast/Lexer.cpp
         messages/ast/Parser.hpp
         messages/ast/Parser.cpp
+
+        player/FrameSink.cpp
+        player/FrameSink.hpp
+        player/HlsPlaylist.cpp
+        player/HlsPlaylist.hpp
+        player/HlsSource.cpp
+        player/HlsSource.hpp
+        player/PlaybackSession.cpp
+        player/PlaybackSession.hpp
+        player/PlayerChannel.cpp
+        player/PlayerChannel.hpp
+        player/PlayerOptions.hpp
+        player/StreamBuffer.cpp
+        player/StreamBuffer.hpp
+        player/StreamFinder.cpp
+        player/StreamFinder.hpp
+        player/StreamPipeline.cpp
+        player/StreamPipeline.hpp
+        player/StreamPlayer.cpp
+        player/StreamPlayer.hpp
 
         providers/IvrApi.cpp
         providers/IvrApi.hpp
@@ -738,6 +760,8 @@ set(SOURCE_FILES
 
         providers/twitch/ChannelPointReward.cpp
         providers/twitch/ChannelPointReward.hpp
+        providers/twitch/ChatBadgeCycler.cpp
+        providers/twitch/ChatBadgeCycler.hpp
         providers/twitch/ChatColorCycler.cpp
         providers/twitch/ChatColorCycler.hpp
         providers/twitch/IrcMessageHandler.cpp
@@ -917,6 +941,9 @@ set(SOURCE_FILES
         util/MultiChannel.hpp
         util/OnceFlag.cpp
         util/OnceFlag.hpp
+        util/QMagicEnum.hpp
+        util/QMagicEnumQJsonValue.hpp
+        util/QMagicEnumTagged.hpp
         util/RapidjsonHelpers.cpp
         util/RapidjsonHelpers.hpp
         util/RapidJsonSerializeQSize.hpp
@@ -1052,6 +1079,8 @@ set(SOURCE_FILES
         widgets/dialogs/ChannelPointsChartDialog.hpp
         widgets/dialogs/ChannelPointsChartView.cpp
         widgets/dialogs/ChannelPointsChartView.hpp
+        widgets/dialogs/ChatBadgeCycleDialog.cpp
+        widgets/dialogs/ChatBadgeCycleDialog.hpp
         widgets/dialogs/ChatColorCycleDialog.cpp
         widgets/dialogs/ChatColorCycleDialog.hpp
         widgets/dialogs/ColorPickerDialog.cpp
@@ -1307,6 +1336,8 @@ set(SOURCE_FILES
         widgets/splits/InputCompletionPopup.hpp
         widgets/splits/InputHighlighter.cpp
         widgets/splits/InputHighlighter.hpp
+        widgets/splits/PlayerView.cpp
+        widgets/splits/PlayerView.hpp
         widgets/splits/QuickGameBar.cpp
         widgets/splits/QuickGameBar.hpp
         widgets/splits/Split.cpp
@@ -1316,6 +1347,8 @@ set(SOURCE_FILES
         widgets/splits/SplitMpsOverlay.hpp
         widgets/splits/SplitContainer.cpp
         widgets/splits/SplitContainer.hpp
+        widgets/splits/SplitContainerNode.cpp
+        widgets/splits/SplitContainerNode.hpp
         widgets/splits/SplitHeader.cpp
         widgets/splits/SplitHeader.hpp
         widgets/splits/SplitInput.cpp
@@ -1532,6 +1565,11 @@ endif()
 if (CHATTERINO_SPELLCHECK)
     target_compile_definitions(${LIBRARY_PROJECT} PUBLIC CHATTERINO_WITH_SPELLCHECK)
     target_link_libraries(${LIBRARY_PROJECT} PUBLIC hunspell::hunspell)
+endif()
+
+if (CHATTERINO_STREAM_PLAYER)
+    target_compile_definitions(${LIBRARY_PROJECT} PUBLIC CHATTERINO_WITH_STREAM_PLAYER)
+    target_link_libraries(${LIBRARY_PROJECT} PUBLIC Qt${MAJOR_QT_VERSION}::Multimedia)
 endif()
 
 if (CHATTERINO_ALLOW_PRIVATE_QT_API)

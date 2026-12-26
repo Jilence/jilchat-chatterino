@@ -30,7 +30,6 @@
 #include <atomic>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <unordered_map>
 
@@ -313,10 +312,6 @@ public:
     void deleteMessagesAs(const QString &messageID, TwitchAccount *moderator);
 
     // Data
-    const QString &subscriptionUrl();
-    const QString &channelUrl();
-    const QString &popoutPlayerUrl();
-    int chatterCount() const;
     bool isLive() const override;
     bool isRerun() const override;
     QString roomId() const;
@@ -565,6 +560,11 @@ public:
     void updateDisplayName(const QString &displayName);
 
     /**
+     * Returns the localized name of the user
+     **/
+    const QString &getLocalizedName() const override;
+
+    /**
      * Sync the text of the send wait timer to the actual time remaining.
      */
     void syncSendWaitTimer();
@@ -625,6 +625,8 @@ private:
     void cleanUpReplyThreads();
     void showLoginMessage();
     void showAnonymousReadOnlyMessage();
+    void schedulePinnedMessageExpiry();
+    void handlePinnedMessageExpiry();
 
     /// roomIdChanged is called whenever this channel's ID has been changed
     /// This should only happen once per channel, whenever the ID goes from unset to set
@@ -667,11 +669,6 @@ private:
      **/
     void announceSharedChatParticipants();
 
-    /**
-     * Returns the localized name of the user
-     **/
-    const QString &getLocalizedName() const override;
-
     QString prepareMessage(const QString &message,
                            int duplicateNonce = 0) const;
     void setActiveChatWarning(std::optional<ChatWarning> warning,
@@ -694,10 +691,6 @@ private:
     void addOrReplaceLiveUpdatesAddRemove(
         bool isEmoteAdd, const QString &platform, const QString &actor,
         const LiveUpdateEmote &emote,
-        const QDateTime &now = QDateTime::currentDateTime());
-    void addOrReplaceLiveUpdatesAddRemove(
-        bool isEmoteAdd, const QString &platform, const QString &actor,
-        const QString &emoteName,
         const QDateTime &now = QDateTime::currentDateTime());
 
     /**
@@ -723,10 +716,6 @@ private:
                                              const QDateTime &now);
 
     // Data
-    const QString subscriptionUrl_;
-    const QString channelUrl_;
-    const QString popoutPlayerUrl_;
-    int chatterCount_{};
     std::atomic<bool> chatterFetchInFlight_{false};
     QDateTime lastChatterRefreshAt_;
 
@@ -741,6 +730,7 @@ private:
     UniqueAccess<RoomModes> roomModes;
     UniqueAccess<std::optional<PinnedMessage>> currentPin_;
     std::atomic<int> pinnedMessageRefreshFailures_{0};
+    QTimer pinnedMessageExpiryTimer_;
     UniqueAccess<std::optional<PredictionEvent>> activePrediction_;
     std::atomic<bool> predictionFetchInFlight_{false};
     QDateTime lastPredictionRefreshAt_;
@@ -774,7 +764,7 @@ private:
     QTimer pointsBonusTimer_;
     bool disconnected_{};
     std::optional<std::chrono::time_point<std::chrono::system_clock>>
-        lastConnectedAt_{};
+        lastConnectedAt_;
     std::atomic_flag loadingRecentMessages_ = ATOMIC_FLAG_INIT;
     std::atomic<bool> recentMessagesLoaded_{false};
 
@@ -835,8 +825,11 @@ private:
     bool staff_ = false;
     UniqueAccess<QString> roomID_;
 
-    // --
+    /// Stores the last message sent in the channel by the current user.
+    ///
+    /// This is used to figure out if and when to add our magic message suffix on the next message sent.
     QString lastSentMessage_;
+
     QObject lifetimeGuard_;
     QTimer chattersListTimer_;
     QTimer threadClearTimer_;

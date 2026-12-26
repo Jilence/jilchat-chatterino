@@ -6,18 +6,20 @@
 
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/highlights/HighlightController.hpp"
+#include "messages/Emote.hpp"
 #include "messages/Message.hpp"
+#include "messages/MessageBuilder.hpp"
 #include "mocks/BaseApplication.hpp"
 #include "mocks/Logging.hpp"
 #include "mocks/TwitchIrcServer.hpp"
 #include "providers/twitch/ChannelPointReward.hpp"
-#include "providers/twitch/PubSubManager.hpp"
 #include "Test.hpp"
 
 #include <QDateTime>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QtCore/qtestsupport_core.h>
 
 #include <memory>
 #include <vector>
@@ -49,6 +51,29 @@ public:
     mock::EmptyLogging logging;
 };
 
+class MockApplication : public mock::BaseApplication
+{
+public:
+    AccountController *getAccounts() override
+    {
+        return &this->accounts;
+    }
+
+    ITwitchIrcServer *getTwitch() override
+    {
+        return &this->twitch;
+    }
+
+    ILogging *getChatLogger() override
+    {
+        return &this->logging;
+    }
+
+    AccountController accounts;
+    mock::MockTwitchIrcServer twitch;
+    mock::EmptyLogging logging;
+};
+
 }  // namespace
 
 TEST(TwitchChannel, LiveUpdateGrouping)
@@ -56,7 +81,12 @@ TEST(TwitchChannel, LiveUpdateGrouping)
     LiveUpdateApplication app;
     auto channel = std::make_shared<TwitchChannel>("testchannel");
     const auto addEmote = [&](const QString &name, const QDateTime &time) {
-        channel->addOrReplaceLiveUpdatesAddRemove(true, "BTTV", {}, name, time);
+        channel->addOrReplaceLiveUpdatesAddRemove(
+            true, "BTTV", {},
+            LiveUpdateEmote{
+                std::make_shared<const Emote>(Emote{.name = {name}}),
+            },
+            time);
     };
     const auto time =
         QDateTime::fromString("1984-04-20T21:37:00Z", Qt::ISODate);
@@ -84,6 +114,15 @@ TEST(TwitchChannel, LiveUpdateGrouping)
     // Updates more than five seconds apart start a new group.
     addEmote("FourthEmote", nextDay.addSecs(10));
     EXPECT_EQ(channel->countMessages(), 3);
+}
+
+TEST(TwitchChannel, NameOptions)
+{
+    MockApplication app;
+    auto channel = std::make_shared<TwitchChannel>("testchannel");
+    ASSERT_EQ(channel->getName(), "testchannel");
+    ASSERT_EQ(channel->getDisplayName(), "testchannel");
+    ASSERT_EQ(channel->getLocalizedName(), "testchannel");
 }
 
 }  // namespace chatterino
@@ -178,12 +217,11 @@ public:
 
 namespace {
 
-class MockApplication : public mock::BaseApplication
+class ChannelMockApplication : public mock::BaseApplication
 {
 public:
-    MockApplication()
+    ChannelMockApplication()
         : highlights(this->settings, &this->accounts)
-        , pubSub("wss://127.0.0.1:9050")
     {
     }
 
@@ -207,16 +245,10 @@ public:
         return &this->highlights;
     }
 
-    PubSub *getTwitchPubSub() override
-    {
-        return &this->pubSub;
-    }
-
     mock::EmptyLogging logging;
     mock::MockTwitchIrcServer twitch;
     AccountController accounts;
     HighlightController highlights;
-    PubSub pubSub;
 };
 
 QJsonObject makeChannelPointRedemption(QString redemptionId,
@@ -349,7 +381,7 @@ QJsonObject makePinnedChatUpdatePayload(const QString &pinId)
 
 TEST(TwitchChannel, ChannelPointsDefaultToUnknown)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     EXPECT_EQ(channel.channelPointBalance(), -1);
@@ -357,7 +389,7 @@ TEST(TwitchChannel, ChannelPointsDefaultToUnknown)
 
 TEST(TwitchChannel, ChannelPointsSignalOnlyOnBalanceChange)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
     int signalCount = 0;
     auto connection = channel.channelPointsChanged.connect([&signalCount] {
@@ -379,7 +411,7 @@ TEST(TwitchChannel, ChannelPointsSignalOnlyOnBalanceChange)
 
 TEST(TwitchChannel, DuplicateChannelPointRewardPubSubMessageIgnored)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto redemption =
@@ -393,7 +425,7 @@ TEST(TwitchChannel, DuplicateChannelPointRewardPubSubMessageIgnored)
 
 TEST(TwitchChannel, DuplicateChannelPointRewardPubSubMessageIgnoredWithoutId)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto redemption = makeChannelPointRedemption({}, "cursor-1");
@@ -406,7 +438,7 @@ TEST(TwitchChannel, DuplicateChannelPointRewardPubSubMessageIgnoredWithoutId)
 
 TEST(TwitchChannel, ChannelPointsPubSubUpdateRequiresMatchingChannel)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
     TwitchChannelTestAccess::setRoomId(channel, "111");
     channel.setChannelPointBalance(100);
@@ -422,7 +454,7 @@ TEST(TwitchChannel, ChannelPointsPubSubUpdateRequiresMatchingChannel)
 
 TEST(TwitchChannel, ChannelPointsPubSubUpdateIgnoresMalformedPayload)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
     TwitchChannelTestAccess::setRoomId(channel, "111");
     channel.setChannelPointBalance(100);
@@ -437,7 +469,7 @@ TEST(TwitchChannel, ChannelPointsPubSubUpdateIgnoresMalformedPayload)
 
 TEST(TwitchChannel, ChannelPointsPubSubUpdateAppliesMatchingBalance)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
     TwitchChannelTestAccess::setRoomId(channel, "111");
     channel.setChannelPointBalance(100);
@@ -453,7 +485,7 @@ TEST(TwitchChannel, ChannelPointsPubSubUpdateAppliesMatchingBalance)
 
 TEST(TwitchChannel, PredictionPubSubUpdateSetsActivePrediction)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     int signalCount = 0;
@@ -503,7 +535,7 @@ TEST(TwitchChannel, PredictionPubSubUpdateSetsActivePrediction)
 
 TEST(TwitchChannel, PredictionCanceledWithoutEventClearsActivePrediction)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     TwitchChannel::PredictionEvent prediction;
@@ -522,7 +554,7 @@ TEST(TwitchChannel, PredictionCanceledWithoutEventClearsActivePrediction)
 
 TEST(TwitchChannel, PredictionCanceledKeepsPrediction)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     TwitchChannel::PredictionEvent active;
@@ -570,7 +602,7 @@ TEST(TwitchChannel, PredictionCanceledKeepsPrediction)
 
 TEST(TwitchChannel, PredictionResolvedKeepsEndInfo)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     channel.handlePredictionUpdate(QJsonObject{
@@ -614,7 +646,7 @@ TEST(TwitchChannel, PredictionResolvedKeepsEndInfo)
 
 TEST(TwitchChannel, PollPubSubCreateSetsCreatedByName)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     int signalCount = 0;
@@ -639,7 +671,7 @@ TEST(TwitchChannel, PollPubSubCreateSetsCreatedByName)
 
 TEST(TwitchChannel, PollPubSubEndTerminatedSetsEndedByName)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     TwitchChannel::PollEvent activePoll;
@@ -667,7 +699,7 @@ TEST(TwitchChannel, PollPubSubEndTerminatedSetsEndedByName)
 
 TEST(TwitchChannel, PollSystemMessageDedup)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto payload = makePollUpdatePayload(
@@ -689,7 +721,7 @@ TEST(TwitchChannel, PollSystemMessageDedup)
 
 TEST(TwitchChannel, PollMergePreservesEndedByName)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     TwitchChannel::PollEvent poll;
@@ -719,7 +751,7 @@ TEST(TwitchChannel, PollMergePreservesEndedByName)
 
 TEST(TwitchChannel, PollCreateDefersSystemMessageUntilCreatorKnown)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto messageCountBefore = channel.getMessageSnapshot().size();
@@ -749,7 +781,7 @@ TEST(TwitchChannel, PollCreateDefersSystemMessageUntilCreatorKnown)
 
 TEST(TwitchChannel, PollCompletedUsesTwitchWhenEndedByMissing)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     channel.handlePollUpdate(makePollUpdatePayload(
@@ -764,7 +796,7 @@ TEST(TwitchChannel, PollCompletedUsesTwitchWhenEndedByMissing)
 
 TEST(TwitchChannel, PollUpdateCompletedEmitsSystemMessage)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     channel.handlePollUpdate(makePollUpdatePayload(
@@ -779,7 +811,7 @@ TEST(TwitchChannel, PollUpdateCompletedEmitsSystemMessage)
 
 TEST(TwitchChannel, PinnedChatPinAddsSystemMessage)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto messageCountBefore = channel.getMessageSnapshot().size();
@@ -795,7 +827,7 @@ TEST(TwitchChannel, PinnedChatPinAddsSystemMessage)
 
 TEST(TwitchChannel, DuplicatePinnedChatPinOnlyAddsOneSystemMessage)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto messageCountBefore = channel.getMessageSnapshot().size();
@@ -812,7 +844,7 @@ TEST(TwitchChannel, DuplicatePinnedChatPinOnlyAddsOneSystemMessage)
 
 TEST(TwitchChannel, PinnedChatUpdateDoesNotAddSystemMessage)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     const auto messageCountBefore = channel.getMessageSnapshot().size();
@@ -824,7 +856,7 @@ TEST(TwitchChannel, PinnedChatUpdateDoesNotAddSystemMessage)
 
 TEST(TwitchChannel, DuplicatePinnedChatUnpinOnlyAddsOneSystemMessage)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     TwitchChannel::PinnedMessage pin;
@@ -851,7 +883,7 @@ TEST(TwitchChannel, DuplicatePinnedChatUnpinOnlyAddsOneSystemMessage)
 
 TEST(TwitchChannel, StalePinnedChatUnpinDoesNotClearNewerPin)
 {
-    MockApplication app;
+    ChannelMockApplication app;
     TwitchChannel channel("pajlada");
 
     TwitchChannel::PinnedMessage pin;
@@ -866,6 +898,81 @@ TEST(TwitchChannel, StalePinnedChatUnpinDoesNotClearNewerPin)
     ASSERT_TRUE(currentPin.has_value());
     EXPECT_EQ(currentPin->pinId, "pin-new");
     EXPECT_EQ(channel.getMessageSnapshot().size(), messageCountBefore);
+}
+
+TEST(TwitchChannel, ExpiredPinIsIgnored)
+{
+    ChannelMockApplication app;
+    TwitchChannel channel("pajlada");
+
+    int signalCount = 0;
+    auto connection = channel.pinnedMessageChanged.connect([&signalCount] {
+        signalCount++;
+    });
+
+    TwitchChannel::PinnedMessage pin;
+    pin.pinId = "pin-1";
+    pin.endsAt = QDateTime::currentDateTimeUtc().addSecs(-1);
+    channel.setPinnedMessage(pin);
+
+    EXPECT_FALSE((*channel.accessPinnedMessage()).has_value());
+    EXPECT_EQ(signalCount, 0);
+}
+
+TEST(TwitchChannel, PinIsRemovedOnceWhenItExpires)
+{
+    ChannelMockApplication app;
+    TwitchChannel channel("pajlada");
+
+    int signalCount = 0;
+    auto connection = channel.pinnedMessageChanged.connect([&signalCount] {
+        signalCount++;
+    });
+
+    TwitchChannel::PinnedMessage pin;
+    pin.pinId = "pin-1";
+    pin.endsAt = QDateTime::currentDateTimeUtc().addMSecs(200);
+    channel.setPinnedMessage(pin);
+
+    ASSERT_TRUE((*channel.accessPinnedMessage()).has_value());
+    EXPECT_EQ(signalCount, 1);
+
+    EXPECT_TRUE(QTest::qWaitFor(
+        [&] {
+            return !(*channel.accessPinnedMessage()).has_value();
+        },
+        2000));
+    EXPECT_GE(QDateTime::currentDateTimeUtc(), *pin.endsAt);
+    EXPECT_EQ(signalCount, 2);
+
+    // Twitch can still return the pin for a moment after it expired
+    channel.setPinnedMessage(pin);
+    EXPECT_FALSE((*channel.accessPinnedMessage()).has_value());
+    EXPECT_EQ(signalCount, 2);
+}
+
+TEST(TwitchChannel, ExtendedPinOutlivesItsOldExpiry)
+{
+    ChannelMockApplication app;
+    TwitchChannel channel("pajlada");
+
+    TwitchChannel::PinnedMessage pin;
+    pin.pinId = "pin-1";
+    pin.endsAt = QDateTime::currentDateTimeUtc().addMSecs(100);
+    channel.setPinnedMessage(pin);
+
+    pin.endsAt = QDateTime::currentDateTimeUtc().addSecs(60);
+    channel.setPinnedMessage(pin);
+    QTest::qWait(300);
+    EXPECT_TRUE((*channel.accessPinnedMessage()).has_value());
+
+    // "Pin Indefinitely" removes the end time
+    pin.endsAt = QDateTime::currentDateTimeUtc().addMSecs(100);
+    channel.setPinnedMessage(pin);
+    pin.endsAt = std::nullopt;
+    channel.setPinnedMessage(pin);
+    QTest::qWait(300);
+    EXPECT_TRUE((*channel.accessPinnedMessage()).has_value());
 }
 
 }  // namespace
