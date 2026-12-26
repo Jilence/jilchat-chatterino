@@ -190,7 +190,7 @@ bool WydiosBadges::applyPayload(const QByteArray &payload)
 
             auto &userBadges = users[userID];
 
-            if (std::ranges::find(userBadges,, badge) == userBadges.end())
+            if (std::ranges::find(userBadges, badge) == userBadges.end())
             {
                 userBadges.push_back(badge);
             }
