@@ -1,128 +1,137 @@
-# JilChat – Chatterino, powered by Rust
+# JilChat Desktop
 
-JilChat runs on **jiltv-core** and **jiltv-render**, a native engine written in Rust.
+[![Download](https://img.shields.io/badge/Download-JilChat-6366f1?style=flat-square)](https://jiltv.app/)
+[![Rust](https://img.shields.io/badge/Rust-Native_Engine-black?style=flat-square&logo=rust)](https://www.rust-lang.org/)
+[![JilTV](https://img.shields.io/badge/JilTV-Integration-8b5cf6?style=flat-square)](https://jiltv.app/)
 
-- **jiltv-core:** zero-copy IRC parser (SIMD) and a fast emote index, used for every chat message
-- **jiltv-render:** GPU chat renderer built on wgpu (DirectX 12, Vulkan, Metal)
+JilChat Desktop is a Twitch chat client based on Chatterino, featuring a native Rust engine, GPU-accelerated chat rendering, and integrated support for JilTV.
 
-CMake builds the engine automatically when `cargo` is installed.
+The project extends Chatterino with its own features, performance improvements, and selected functionality from other community-maintained forks.
 
-## Install for Windows
+## Features
 
-Install the .exe and double click it: [Download here](https://jiltv.app/) (Scroll down until you see Get JilTV and choose your system)
+- Native Rust engine for chat processing
+- GPU-accelerated chat rendering using wgpu
+- JilTV emotes, paints, and badges
+- JilChat badges
+- 7TV name paints and personal emotes
+- Animated profile avatars
+- High-resolution emotes (4x)
+- Additional features from community-maintained Chatterino forks
 
-another fork but with [jilchat badges](https://jil.chat) :)
+## Architecture
 
-just a fork of features i like from other forks + [my own features](https://leafyrino.leafyzito.dev/) :)
+JilChat Desktop extends the existing C++ and Qt codebase with two native Rust components.
 
-Features taken from:
+### jiltv-core
 
-- https://github.com/2547techno/technorino/
-- https://github.com/itzAlex/chatterino7
-- https://github.com/EEVA-inc/Moltorino7
+The core engine handles chat message parsing and emote indexing.
 
-![chatterinoLogo](https://user-images.githubusercontent.com/41973452/272541622-52457e89-5f16-4c83-93e7-91866c25b606.png)
-Chatterino7 [![GitHub Actions Build (Windows, Ubuntu, MacOS)](https://github.com/seventv/chatterino7/actions/workflows/build.yml/badge.svg?branch=chatterino7)](https://github.com/SevenTV/chatterino7/actions?query=workflow%3ABuild+branch%3Achatterino7) [![Chocolatey Package](https://img.shields.io/chocolatey/v/chatterino7?include_prereleases)](https://chocolatey.org/packages/chatterino7)
-============
+- Zero-copy IRC parsing
+- SIMD-accelerated parsing
+- Optimized emote lookup
+- Integrated into the chat message processing pipeline
 
-Chatterino7 is a fork of Chatterino 2. This fork mainly contains features that aren't accepted into Chatterino 2, most notably 7TV subscriber features.
+### jiltv-render
 
-### Features of Chatterino7
+The rendering engine is built on [wgpu](https://github.com/gfx-rs/wgpu) and provides hardware-accelerated chat rendering.
 
-- 7TV Name Paints
+Supported graphics backends:
 
-- 7TV Personal Emotes
+- DirectX 12
+- Vulkan
+- Metal
 
-- 7TV Animated Profile Avatars
+Both Rust components are integrated into the CMake build system and compiled automatically when Cargo is available.
 
-- 4x Images (7TV and FFZ)
+## Downloads
 
-### Screenshots
+The latest JilChat Desktop builds are available at [jiltv.app](https://jiltv.app/).
 
-![Example of Personal Emotes](https://user-images.githubusercontent.com/27637025/227032811-837c56eb-7724-431b-b00e-b944c9289dff.png)
-![Example of Paints](https://user-images.githubusercontent.com/27637025/227034147-cb1fcd76-dbae-4878-9551-96ffa64dd1a9.png)
+Navigate to the **Get JilTV** section and select your operating system.
 
-### Downloads
+### Windows
 
-**Stable builds** can be downloaded from the [releases section](https://github.com/SevenTV/chatterino7/releases/latest).
+Download and run the `.exe` installer.
 
-To test new features, you can download the **nighly build** [here](https://github.com/SevenTV/chatterino7/releases/tag/nightly-build).
-
-Windows users can install Chatterino7 [from Chocolatey](https://chocolatey.org/packages/chatterino7).
-
-### Issues
-
-If you have issues such as crashes or weird behaviour regarding 7TV features, report them [in the issue-section](https://github.com/SevenTV/chatterino7/issues). If you have issues with other features, please report them [in the upstream issue-section](https://github.com/Chatterino/chatterino2/issues).
-
-### Discord
-
-If you don't have a GitHub account and want to report issues or want to join the community you can join the official 7TV Discord using the link here: <https://discord.com/invite/7tv>.
-
-### AVIF Support
-
-When building Chatterino 7, you might not have access to a static build of `libavif`. In that case, you can define `CHATTERINO_NO_AVIF_PLUGIN` in CMake. If you have `qavif.so` from [kimageformats](https://invent.kde.org/frameworks/kimageformats) installed on your system, Chatterino will pick it up and use AVIF images.
-
-## Original Chatterino 2 Readme
-
-Chatterino 2 is a chat client for [Twitch.tv](https://twitch.tv).
-The Chatterino 2 wiki can be found [here](https://wiki.chatterino.com).
-Contribution guidelines can be found [here](https://wiki.chatterino.com/Contributing%20for%20Developers).
-
-## Download
-
-Current releases are available at [https://chatterino.com](https://chatterino.com).
-Windows users can also install Chatterino [from Chocolatey](https://chocolatey.org/packages/chatterino).
-
-## Nightly build
-
-You can download the latest Chatterino 2 build over [here](https://github.com/Chatterino/chatterino2/releases/tag/nightly-build)
-
-You might also need to install the [VC++ Redistributables](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft if you do not have it installed already.  
-If you still receive an error about `MSVCR120.dll missing`, then you should install the [VC++ 2013 Restributable](https://download.microsoft.com/download/2/E/6/2E61CFA4-993B-4DD4-91DA-3737CD5CD6E3/vcredist_x64.exe).
+If required, install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
 ## Building
 
-To get source code with required submodules run:
+In addition to the existing Chatterino build dependencies, building the native engine requires the [Rust toolchain](https://rustup.rs/).
 
-```shell
-git clone --recurse-submodules https://github.com/Chatterino/chatterino2.git
+Clone the repository with its required submodules:
+
+```sh
+git clone --recurse-submodules <repository-url>
 ```
 
-or
+For existing clones, initialize and update the submodules:
 
-```shell
-git clone https://github.com/Chatterino/chatterino2.git
-cd chatterino2
+```sh
 git submodule update --init --recursive
 ```
 
-- [Building on Windows](../master/BUILDING_ON_WINDOWS.md)
-- [Building on Windows with vcpkg](../master/BUILDING_ON_WINDOWS_WITH_VCPKG.md)
-- [Building on Linux](../master/BUILDING_ON_LINUX.md)
-- [Building on macOS](../master/BUILDING_ON_MAC.md)
-- [Building on FreeBSD](../master/BUILDING_ON_FREEBSD.md)
+Platform-specific build instructions:
 
-## Git blame
+- [Windows](BUILDING_ON_WINDOWS.md)
+- [Windows with vcpkg](BUILDING_ON_WINDOWS_WITH_VCPKG.md)
+- [Linux](BUILDING_ON_LINUX.md)
+- [macOS](BUILDING_ON_MAC.md)
+- [FreeBSD](BUILDING_ON_FREEBSD.md)
 
-This project has big commits in the history which touch most files while only doing stylistic changes. To improve the output of git-blame, consider setting:
+### AVIF Support
 
-```shell
+If a static build of `libavif` is unavailable, the bundled AVIF plugin can be disabled by defining `CHATTERINO_NO_AVIF_PLUGIN` in CMake.
+
+Alternatively, an installed `qavif.so` plugin from [KDE kimageformats](https://invent.kde.org/frameworks/kimageformats) can provide AVIF support.
+
+## Development
+
+### Code Style
+
+The C++ codebase uses [clang-format](https://clang.llvm.org/docs/ClangFormat.html). The configuration is available in [`.clang-format`](.clang-format).
+
+### Git Blame
+
+To exclude large formatting commits from Git blame:
+
+```sh
 git config blame.ignoreRevsFile .git-blame-ignore-revs
 ```
 
-This will ignore all revisions mentioned in the [`.git-blame-ignore-revs`
-file](./.git-blame-ignore-revs). GitHub does this by default.
+### Documentation
 
-## Code style
+Additional documentation for the underlying Chatterino codebase is available through the following resources:
 
-The code is formatted using [clang-format](https://clang.llvm.org/docs/ClangFormat.html). Our configuration is found in the [.clang-format](.clang-format) file in the repository root directory.
+- [Chatterino Wiki](https://wiki.chatterino.com)
+- [Contribution Guidelines](https://wiki.chatterino.com/Contributing%20for%20Developers/)
+- [Doxygen Documentation](https://doxygen.chatterino.com)
 
-For more contribution guidelines, take a look at [the wiki](https://wiki.chatterino.com/Contributing%20for%20Developers/).
+## Related Projects
 
-## Doxygen
+| Project | Description |
+| --- | --- |
+| [JilTV](https://jiltv.app/) | Emote and chat customization platform |
+| [JilChat](https://jil.chat/) | Mobile chat client for iOS and Android |
 
-Doxygen is used to generate project information daily and is available [here](https://doxygen.chatterino.com).
+## Issues
+
+Please report bugs, crashes, and feature requests through the issue tracker of this repository.
+
+## Acknowledgements
+
+JilChat Desktop is based on [Chatterino 2](https://github.com/Chatterino/chatterino2) and [Chatterino7](https://github.com/SevenTV/chatterino7), with additional contributions and features originating from the following projects:
+
+- [Technorino](https://github.com/2547techno/technorino)
+- [chatterino7 by itzAlex](https://github.com/itzAlex/chatterino7)
+- [Moltorino7](https://github.com/EEVA-inc/Moltorino7)
+- [Leafyrino](https://leafyrino.leafyzito.dev/)
+
+JilChat Desktop is independently maintained and is not affiliated with Chatterino or 7TV.
 
 ## License
 
-jiltv-core and jiltv-render are © 2026 [JilTV](https://jiltv.app), licensed under Apache-2.0.
+The original Chatterino codebase and third-party contributions remain subject to their respective licenses.
+
+`jiltv-core` and `jiltv-render` are Copyright © 2026 [JilTV](https://jiltv.app/) and licensed under the Apache License 2.0.
