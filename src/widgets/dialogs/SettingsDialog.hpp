@@ -15,6 +15,7 @@
 
 #include <functional>
 
+class QLabel;
 class QLineEdit;
 
 namespace chatterino {
