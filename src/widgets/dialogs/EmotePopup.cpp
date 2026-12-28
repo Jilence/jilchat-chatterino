@@ -228,8 +228,8 @@ void preloadEmotes(const std::shared_ptr<const EmoteMap> &emotes,
     {
         return;
     }
-    for (const auto &emote :
-         sortedEmotes(*emotes) | std::views::take(MAX_PRELOADED_EMOTES))
+    const auto sorted = sortedEmotes(*emotes);
+    for (const auto &emote : sorted | std::views::take(MAX_PRELOADED_EMOTES))
     {
         emote->images.getImageOrLoaded(imageScale);
     }
