@@ -272,14 +272,22 @@ void Jiltv::updatePhases()
 {
     bool changed = false;
     {
-        const std::scoped_lock lock(this->mutex_);
-        for (const auto &[id, paint] : this->paints_)
-        {
+        const auto update = [&changed](const std::shared_ptr<Paint> &paint) {
             if (auto *jp = dynamic_cast<JiltvPaint *>(paint.get());
                 jp != nullptr && jp->hasPhases())
             {
                 changed = jp->updatePhase() || changed;
             }
+        };
+        const std::scoped_lock lock(this->mutex_);
+        for (const auto &[id, paint] : this->paints_)
+        {
+            update(paint);
+        }
+        // Drafts shown with a preview link are not in the catalog.
+        for (const auto &[channel, preview] : this->previews_)
+        {
+            update(preview.paint);
         }
     }
     if (changed)
