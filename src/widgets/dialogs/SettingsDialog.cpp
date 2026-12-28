@@ -12,6 +12,7 @@
 #include "singletons/Settings.hpp"
 #include "util/LayoutCreator.hpp"
 #include "widgets/BaseWindow.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/SettingsDialogTab.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/settingspages/AboutPage.hpp"
@@ -34,10 +35,19 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QDialogButtonBox>
+#include <QFrame>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
+#include <QTimer>
 
 using namespace Qt::Literals;
+
+namespace {
+
+QPointer<chatterino::SettingsDialog> instance;
+
+}  // namespace
 
 namespace chatterino {
 
@@ -53,16 +63,22 @@ SettingsDialog::SettingsDialog(QWidget *parent)
           parent)
 {
     this->setObjectName("SettingsDialog");
+    this->setProperty("newDesign", modernstyle::enabled());
     this->setWindowTitle("JilChat Chatterino Settings");
     this->setWindowRole(u"chatterino.settings"_s);
     // Disable the ? button in the titlebar until we decide to use it
     this->setWindowFlags(this->windowFlags() &
                          ~Qt::WindowContextHelpButtonHint);
 
-    this->resize(915, 600);
+    this->resize(modernstyle::enabled() ? QSize(980, 700) : QSize(915, 600));
 
     this->initUi();
     this->addTabs();
+    getSettings()->useNewDesign.connect(
+        [] {
+            QTimer::singleShot(0, qApp, &SettingsDialog::recreate);
+        },
+        this->signalHolder_, false);
 
     this->addShortcuts();
     this->signalHolder_.managedConnect(getApp()->getHotkeys()->onItemsUpdated,
@@ -122,7 +138,7 @@ void SettingsDialog::initUi()
     this->setSearchPlaceholderText();
     edit->setClearButtonEnabled(true);
     edit->findChild<QAbstractButton *>()->setIcon(
-        QPixmap(":/buttons/clearSearch.png"));
+        modernstyle::icon(":/buttons/clearSearch.png", QColor("#9c9c9c")));
     this->ui_.search->installEventFilter(this);
 
     QObject::connect(edit.getElement(), &QLineEdit::textChanged, this,
@@ -139,19 +155,39 @@ void SettingsDialog::initUi()
         .withoutMargin()
         .assign(&this->ui_.tabContainer);
     this->ui_.tabContainerContainer->setFixedWidth(
-        static_cast<int>(150 * this->dpi_));
+        static_cast<int>((modernstyle::enabled() ? 176 : 150) * this->dpi_));
+
+    if (modernstyle::enabled())
+    {
+        auto *divider = new QFrame;
+        divider->setObjectName("settingsDivider");
+        divider->setFixedWidth(1);
+        centerBox->addSpacing(8);
+        centerBox->addWidget(divider);
+    }
 
     // right side (pages)
-    centerBox.emplace<QStackedLayout>()
+    auto pageBox =
+        centerBox.emplace<QVBoxLayout>().withoutMargin().withoutSpacing();
+    pageBox.emplace<QLabel>().assign(&this->ui_.pageTitle);
+    this->ui_.pageTitle->setObjectName("pageTitle");
+    this->ui_.pageTitle->setVisible(modernstyle::enabled());
+    if (modernstyle::enabled())
+    {
+        pageBox->setContentsMargins(20, 0, 4, 0);
+        this->ui_.pageTitle->setContentsMargins(0, 0, 0, 14);
+    }
+    pageBox.emplace<QStackedLayout>()
         .assign(&this->ui_.pageStack)
         .withoutMargin();
 
     this->ui_.pageStack->setContentsMargins(0, 0, 0, 0);
 
-    outerBox->addSpacing(12);
+    auto bottomBox = modernstyle::enabled() ? pageBox : outerBox;
+    bottomBox->addSpacing(12);
 
     // BOTTOM
-    auto buttons = outerBox.emplace<QDialogButtonBox>(Qt::Horizontal);
+    auto buttons = bottomBox.emplace<QDialogButtonBox>(Qt::Horizontal);
     {
         this->ui_.okButton =
             buttons->addButton("Ok", QDialogButtonBox::YesRole);
@@ -296,6 +332,7 @@ void SettingsDialog::selectTab(SettingsDialogTab *tab, bool byUser)
             }
         }
 
+        modernstyle::unifyPage(tab->page());
         this->ui_.pageStack->addWidget(tab->page());
     }();
 
@@ -313,6 +350,7 @@ void SettingsDialog::selectTab(SettingsDialogTab *tab, bool byUser)
     }
 
     this->ui_.pageStack->setCurrentWidget(tab->page());
+    this->ui_.pageTitle->setText(tab->name());
 
     if (this->selectedTab_ == tab)
     {
@@ -371,7 +409,11 @@ SettingsDialogTab *SettingsDialog::tab(SettingsTabId id)
 void SettingsDialog::showDialog(QWidget *parent,
                                 SettingsDialogPreference preferredTab)
 {
-    static QPointer<SettingsDialog> instance;
+    if (instance && !instance->isVisible() &&
+        instance->property("newDesign").toBool() != modernstyle::enabled())
+    {
+        delete instance;
+    }
     if (instance)
     {
         instance->refresh();
@@ -446,6 +488,28 @@ void SettingsDialog::showDialog(QWidget *parent,
     instance->setFocus();
 }
 
+void SettingsDialog::recreate()
+{
+    if (!instance || !instance->isVisible() ||
+        instance->property("newDesign").toBool() == modernstyle::enabled())
+    {
+        return;
+    }
+    auto *old = instance.data();
+    const auto selected =
+        std::ranges::find(old->tabs_, old->selectedTab_) - old->tabs_.begin();
+    instance = new SettingsDialog(old->parentWidget());
+    if (selected < std::ssize(instance->tabs_))
+    {
+        instance->selectTab(instance->tabs_[static_cast<size_t>(selected)],
+                            false);
+    }
+    instance->setGeometry(old->geometry());
+    instance->show();
+    old->hide();
+    old->deleteLater();
+}
+
 void SettingsDialog::refresh()
 {
     // Refreshes any tab that has already been initialized
@@ -472,7 +536,8 @@ void SettingsDialog::scaleChangedEvent(float newScale)
 
     if (this->ui_.tabContainerContainer)
     {
-        this->ui_.tabContainerContainer->setFixedWidth(150);
+        this->ui_.tabContainerContainer->setFixedWidth(
+            modernstyle::enabled() ? 176 : 150);
     }
 }
 

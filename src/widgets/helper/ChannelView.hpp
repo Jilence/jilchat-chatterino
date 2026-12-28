@@ -569,6 +569,8 @@ private:
     std::optional<MessageElementFlags> overrideFlags_;
     bool collapseMessages_{false};
     MessageLayoutPtr lastReadMessage_;
+    const MessageLayout *hoveredLayout_ = nullptr;
+    void setHoveredLayout(const MessageLayout *layout);
 
     ThreadGuard snapshotGuard_;
     std::vector<MessageLayoutPtr> snapshot_;

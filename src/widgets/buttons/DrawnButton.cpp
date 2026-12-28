@@ -5,6 +5,7 @@
 #include "widgets/buttons/DrawnButton.hpp"
 
 #include "singletons/Theme.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QPainter>
 
@@ -88,7 +89,18 @@ void DrawnButton::paintContent(QPainter &painter)
 
     if (bg.isValid())
     {
-        painter.fillRect(this->rect(), bg);
+        if (modernstyle::enabled())
+        {
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.fillPath(
+                modernstyle::hoverShape(QRectF(this->rect()), this->scale()),
+                bg);
+            painter.setRenderHint(QPainter::Antialiasing, false);
+        }
+        else
+        {
+            painter.fillRect(this->rect(), bg);
+        }
     }
 
     auto thickness = this->getThickness();

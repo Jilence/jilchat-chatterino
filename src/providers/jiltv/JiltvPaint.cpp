@@ -15,6 +15,7 @@
 #include "util/PaintVisiblePixels.hpp"
 
 #include <QConicalGradient>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFontMetricsF>
 #include <QHashFunctions>
@@ -1621,7 +1622,7 @@ struct CachedLayers : NametagLayers {
     CachedLayers &operator=(CachedLayers &&) = delete;
     ~CachedLayers()
     {
-        if (this->glow.isNull())
+        if (QCoreApplication::instance() == nullptr || this->glow.isNull())
         {
             return;
         }

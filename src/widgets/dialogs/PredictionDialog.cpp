@@ -9,6 +9,7 @@
 #include "util/Helpers.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/helper/Line.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/splits/Split.hpp"
 
 #include <QComboBox>
@@ -503,6 +504,10 @@ float contentScale(float scale)
 
 int scaledSeparatorHeight(float scale)
 {
+    if (modernstyle::enabled())
+    {
+        return 0;
+    }
     return std::max(1, int(HEADER_SEPARATOR_HEIGHT * scale));
 }
 
@@ -3893,7 +3898,8 @@ void PredictionDialog::buildBettingUI()
                         voteBtn->setSizePolicy(QSizePolicy::Expanding,
                                                QSizePolicy::Fixed);
 
-                        const int voteRadius = std::max(1, int(2 * rawScale));
+                        const int voteRadius =
+                            modernstyle::controlRadius(rawScale);
                         const int votePaddingY = 0;
                         const int votePaddingX =
                             std::max(4, int(5 * effectiveScale));
@@ -4053,7 +4059,7 @@ void PredictionDialog::buildBettingUI()
                 {
                     const QColor selectedColor = outcomeColor(
                         selectedOutcomeIndex, selectedOutcome->color);
-                    const int voteRadius = std::max(1, int(2 * rawScale));
+                    const int voteRadius = modernstyle::controlRadius(rawScale);
                     const int votePaddingY = 0;
                     const int votePaddingX =
                         std::max(4, int(5 * effectiveScale));
@@ -4343,8 +4349,8 @@ void PredictionDialog::refreshStyle()
 {
     const float rawScale = this->scale();
     const float effectiveScale = contentScale(rawScale);
-    const int radius = std::max(1, int(2 * rawScale));
-    const int smallRadius = std::max(1, int(2 * rawScale));
+    const int radius = modernstyle::controlRadius(rawScale);
+    const int smallRadius = modernstyle::controlRadius(rawScale);
     const int inputPaddingY = 0;
     const int inputPaddingX = std::max(4, int(5 * effectiveScale));
     const int inputMinHeight = std::max(14, int(20 * effectiveScale));

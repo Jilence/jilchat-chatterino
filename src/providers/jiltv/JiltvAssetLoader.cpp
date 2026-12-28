@@ -145,11 +145,14 @@ public:
             auto request =
                 NetworkRequest(url)
                     .concurrent()
+                    .highPriority()
                     .onSuccess([url, complete](const NetworkResult &result) {
                         complete(url, {result.getData(), {}, false});
                     })
                     .onError([url, complete](const NetworkResult &result) {
-                        complete(url, {{}, result.formatError(), false});
+                        complete(url, {{},
+                                       result.formatError(),
+                                       !result.status().has_value()});
                     });
             if (this->cache_)
                 std::move(request).cache().execute();

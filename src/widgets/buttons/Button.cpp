@@ -6,12 +6,15 @@
 
 #include "singletons/Theme.hpp"
 #include "util/FunctionEventFilter.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QApplication>
 #include <QDebug>
 #include <QMimeData>
 #include <QPainter>
 #include <QScreen>
+
+#include <algorithm>
 
 namespace chatterino {
 
@@ -380,8 +383,23 @@ void Button::showMenu()
 
     if (point.y() + menuSizeHint.height() > bounds.bottom())
     {
-        point.setY(point.y() - menuSizeHint.height() - this->height());
+        const auto above = point.y() - menuSizeHint.height() - this->height();
+        if (above >= bounds.top())
+        {
+            point.setY(above);
+        }
+        else
+        {
+            point.setY(std::max(bounds.top(),
+                                bounds.bottom() - menuSizeHint.height()));
+            const auto beside = point.x() - this->width();
+            if (beside >= bounds.left())
+            {
+                point.setX(beside);
+            }
+        }
     }
+    point.setX(std::max(bounds.left(), point.x()));
 
     this->menu_->popup(point);
     this->menuVisible_ = true;
@@ -456,6 +474,26 @@ void Button::fancyPaint(QPainter &painter)
     {
         c = this->theme->isLightTheme() ? QColor(0, 0, 0)
                                         : QColor(255, 255, 255);
+    }
+
+    if (modernstyle::enabled())
+    {
+        const auto shape =
+            modernstyle::hoverShape(QRectF(this->rect()), this->scale());
+        painter.save();
+        c.setAlphaF(0.1F * static_cast<float>(this->hoverMultiplier_));
+        painter.fillPath(shape, c);
+        painter.setClipPath(shape);
+        painter.setPen(Qt::NoPen);
+        for (const auto &effect : this->clickEffects_)
+        {
+            c.setAlphaF(static_cast<float>((1 - effect.progress) * 0.15));
+            painter.setBrush(c);
+            const auto radius = effect.progress * qreal(this->width()) * 2;
+            painter.drawEllipse(QPointF(effect.position), radius, radius);
+        }
+        painter.restore();
+        return;
     }
 
     if (this->hoverMultiplier_ > 0)

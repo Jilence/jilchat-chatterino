@@ -108,6 +108,7 @@ private:
     LabelButton *sendTargetButton_{};
     LabelButton *sharedChatButton_{};
     DrawnButton *addButton_{};
+    bool addButtonWanted_ = false;
 
     QPoint dragStart_{};
     bool dragging_{false};

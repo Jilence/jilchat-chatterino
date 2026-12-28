@@ -16,11 +16,15 @@
 #include "util/QMagicEnum.hpp"
 
 #include <magic_enum/magic_enum.hpp>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QNetworkReply>
-#include <QtConcurrent>
+#include <QThreadPool>
+
+#include <atomic>
+#include <mutex>
 
 #ifdef NDEBUG
 constexpr qsizetype SLOW_HTTP_THRESHOLD = 30;
@@ -28,17 +32,54 @@ constexpr qsizetype SLOW_HTTP_THRESHOLD = 30;
 constexpr qsizetype SLOW_HTTP_THRESHOLD = 90;
 #endif
 
+constexpr int PRIORITY_POOL_THREADS = 4;
+
 using namespace chatterino::network::detail;
 
 namespace {
 
 using namespace chatterino;
 
-void runCallback(bool concurrent, auto &&fn)
+std::atomic<QThreadPool *> priorityPoolInstance{nullptr};
+std::once_flag priorityPoolOnce;
+
+void shutdownPriorityPool()
+{
+    auto *pool = priorityPoolInstance.exchange(nullptr);
+    if (pool != nullptr)
+    {
+        pool->clear();
+        pool->waitForDone();
+        delete pool;
+    }
+}
+
+void runInPool(int priority, auto &&fn)
+{
+    auto *pool = QThreadPool::globalInstance();
+    if (priority > 0)
+    {
+        std::call_once(priorityPoolOnce, [] {
+            auto *created = new QThreadPool;
+            created->setObjectName(QStringLiteral("PriorityNetwork"));
+            created->setMaxThreadCount(PRIORITY_POOL_THREADS);
+            priorityPoolInstance.store(created);
+            qAddPostRoutine(shutdownPriorityPool);
+        });
+        pool = priorityPoolInstance.load();
+        if (pool == nullptr)
+        {
+            return;
+        }
+    }
+    pool->start(std::forward<decltype(fn)>(fn), priority);
+}
+
+void runCallback(bool concurrent, int priority, auto &&fn)
 {
     if (concurrent)
     {
-        std::ignore = QtConcurrent::run(std::forward<decltype(fn)>(fn));
+        runInPool(priority, std::forward<decltype(fn)>(fn));
     }
     else
     {
@@ -141,7 +182,7 @@ void NetworkData::emitSuccess(NetworkResult &&result)
         return;
     }
 
-    runCallback(this->executeConcurrently,
+    runCallback(this->executeConcurrently, this->priority,
                 [cb = std::move(this->onSuccess), result = std::move(result),
                  url = this->request.url(), hasCaller = this->hasCaller,
                  caller = this->caller]() {
@@ -178,7 +219,7 @@ void NetworkData::emitError(NetworkResult &&result)
         return;
     }
 
-    runCallback(this->executeConcurrently,
+    runCallback(this->executeConcurrently, this->priority,
                 [cb = std::move(this->onError), result = std::move(result),
                  url = this->request.url(), hasCaller = this->hasCaller,
                  caller = this->caller]() {
@@ -206,7 +247,7 @@ void NetworkData::emitFinally()
         return;
     }
 
-    runCallback(this->executeConcurrently,
+    runCallback(this->executeConcurrently, this->priority,
                 [cb = std::move(this->finally), hasCaller = this->hasCaller,
                  url = this->request.url(), caller = this->caller]() {
                     if (hasCaller && caller.isNull())
@@ -235,7 +276,8 @@ void load(std::shared_ptr<NetworkData> &&data)
 {
     if (data->cache)
     {
-        std::ignore = QtConcurrent::run([data = std::move(data)]() mutable {
+        const int priority = data->priority;
+        runInPool(priority, [data = std::move(data)]() mutable {
             loadCached(std::move(data));
         });
     }

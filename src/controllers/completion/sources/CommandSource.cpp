@@ -28,6 +28,7 @@ namespace {
 QString commandUsage(const QString &command)
 {
     static const QHash<QString, QString> usages{
+        {"/add", "<emote> - add a JilTV emote"},
         {"/announce", "<message>"},
         {"/announceblue", "<message>"},
         {"/announcegreen", "<message>"},
@@ -76,6 +77,7 @@ QString commandUsage(const QString &command)
         {"/help", ""},
         {"/host", "<username>"},
         {"/ignore", "<username>"},
+        {"/jiltv", "- open the JilTV emote menu"},
         {"/leadmod", "<username>"},
         {"/lockprediction", ""},
         {"/logs", "<username> [channel]"},
@@ -99,6 +101,8 @@ QString commandUsage(const QString &command)
         {"/raidcancel", ""},
         {"/raidsend", ""},
         {"/raw", "<message>"},
+        {"/remove", "<emote> - remove a JilTV emote"},
+        {"/replace", "<old emote> <new emote> - swap a JilTV emote"},
         {"/reply", "<username> <message>"},
         {"/requests", "[channel]"},
         {"/restrict", "<username>"},

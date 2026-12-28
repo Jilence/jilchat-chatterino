@@ -983,6 +983,7 @@ void SplitContainer::popup()
     popupContainer->getTab()->setHighlightsEnabled(tab.highlightsEnabled_);
 
     popupContainer->getTab()->setAlwaysShow(tab.alwaysShow_);
+    popupContainer->getTab()->setPinned(tab.pinned_);
 
     // splits
     if (tab.rootNode_)

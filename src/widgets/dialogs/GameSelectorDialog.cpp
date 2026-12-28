@@ -14,6 +14,7 @@
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/PopupControlMetrics.hpp"
 #include "widgets/helper/InvisibleSizeGrip.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/QuickGameBar.hpp"
 #include "widgets/splits/Split.hpp"
@@ -675,6 +676,7 @@ void GameSelectorDialog::refreshStyle()
             }
             QListWidget#GameSelectorList::item {
                 padding: %9px %7px;
+                border-radius: %6px;
             }
             QListWidget#GameSelectorList::item:hover,
             QListWidget#GameSelectorList::item:selected {
@@ -685,7 +687,7 @@ void GameSelectorDialog::refreshStyle()
                             .arg(background.name(), text.name(),
                                  muted.name(QColor::HexArgb),
                                  inputBackground.name(), border.name())
-                            .arg(std::max(1, int(2 * scale)))
+                            .arg(modernstyle::controlRadius(scale))
                             .arg(std::max(4, int(5 * scale)))
                             .arg(card.name())
                             .arg(std::max(2, int(3 * scale)))

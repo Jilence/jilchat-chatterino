@@ -109,6 +109,20 @@ enum class TabStyle : std::uint8_t {
     Compact,
 };
 
+enum class TabView : std::uint8_t {
+    AllTabs,
+    Sidebar,
+    SidebarPictures,
+    SingleRow,
+    CurrentOnly,
+};
+
+enum class TabContent : std::uint8_t {
+    Name,
+    Picture,
+    PictureAndName,
+};
+
 /// Whose paint names in the chat are drawn with.
 enum class UsernamePaintSource : std::uint8_t {
     SevenTV,
@@ -345,6 +359,11 @@ public:
     FloatSetting uiScale = {"/appearance/uiScale2", 1};
     /// Match pre–high-DPI-default scaling (Qt::AA_Use96Dpi). Restart to apply.
     BoolSetting useLegacyScaling = {"/appearance/useLegacyScaling", false};
+    BoolSetting useNewDesign = {"/appearance/useNewDesign", false};
+    BoolSetting newDesignCompactChat = {"/appearance/newDesign/compactChat",
+                                        false};
+    BoolSetting newDesignAnimations = {"/appearance/newDesign/animations",
+                                       true};
     BoolSetting useGpuChatRenderer = {"/appearance/useGpuChatRenderer", false};
     BoolSetting windowTopMost = {"/appearance/windowAlwaysOnTop", false};
 
@@ -501,6 +520,16 @@ public:
     /// tab color, not only its alert line.
     BoolSetting fillTabWithHighlightColor = {
         "/appearance/tabs/fillWithHighlightColor", false};
+    EnumStringSetting<TabView> tabView = {
+        "/appearance/tabView",
+        TabView::AllTabs,
+    };
+    BoolSetting tabSidebarHideOffline = {"/appearance/tabSidebarHideOffline",
+                                         true};
+    EnumStringSetting<TabContent> tabContent = {
+        "/appearance/tabContent",
+        TabContent::Name,
+    };
     EnumStringSetting<TabStyle> tabStyle = {
         "/appearance/tabStyle",
         TabStyle::Normal,
@@ -1713,6 +1742,45 @@ private:
 Settings *getSettings();
 
 }  // namespace chatterino
+
+template <>
+constexpr magic_enum::customize::customize_t
+    magic_enum::customize::enum_name<chatterino::TabView>(
+        chatterino::TabView value) noexcept
+{
+    switch (value)
+    {
+        case chatterino::TabView::AllTabs:
+            return "All tabs";
+        case chatterino::TabView::Sidebar:
+            return "Sidebar";
+        case chatterino::TabView::SidebarPictures:
+            return "Sidebar with only pictures";
+        case chatterino::TabView::SingleRow:
+            return "One row with pinned and live";
+        case chatterino::TabView::CurrentOnly:
+            return "Only the current tab";
+        default:
+            return default_tag;
+    }
+}
+
+template <>
+constexpr magic_enum::customize::customize_t
+    magic_enum::customize::enum_name<chatterino::TabContent>(
+        chatterino::TabContent value) noexcept
+{
+    switch (value)
+    {
+        case chatterino::TabContent::Picture:
+            return "Profile picture";
+        case chatterino::TabContent::PictureAndName:
+            return "Profile picture and name";
+        case chatterino::TabContent::Name:
+        default:
+            return default_tag;
+    }
+}
 
 template <>
 constexpr magic_enum::customize::customize_t

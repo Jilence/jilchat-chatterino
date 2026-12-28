@@ -21,6 +21,7 @@
 #include "widgets/dialogs/LastRunCrashDialog.hpp"
 #include "widgets/dialogs/PortableWelcome.hpp"
 #include "widgets/dialogs/UpdatePrompt.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QApplication>
 #include <QCryptographicHash>
@@ -30,7 +31,6 @@
 #include <QLocalSocket>
 #include <QPalette>
 #include <QSessionManager>
-#include <QStyleFactory>
 #include <Qt>
 #include <QtConcurrent>
 
@@ -167,7 +167,7 @@ void initQt(const Args &args, Settings &settings)
     QApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 #endif
 
-    QApplication::setStyle(QStyleFactory::create("Fusion"));
+    QApplication::setStyle(modernstyle::createStyle());
 
 #ifndef Q_OS_MAC
     QApplication::setWindowIcon(QIcon(":/icon.ico"));

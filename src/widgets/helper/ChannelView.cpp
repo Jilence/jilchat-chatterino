@@ -39,6 +39,7 @@
 #include "providers/emoji/Emojis.hpp"
 #include "providers/jilchat/JilChatVoice.hpp"
 #include "providers/jiltv/JiltvAuth.hpp"
+#include "providers/jiltv/JiltvEmoteSets.hpp"
 #include "providers/kick/KickApi.hpp"
 #include "providers/kick/KickChannel.hpp"
 #include "providers/kick/KickChatServer.hpp"
@@ -79,6 +80,7 @@
 #include "widgets/dialogs/ReplyThreadPopup.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/dialogs/UserInfoPopup.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/ScrollbarHighlight.hpp"
 #include "widgets/helper/SearchPopup.hpp"
 #include "widgets/helper/Transitions.hpp"
@@ -1445,65 +1447,19 @@ void fetchJiltvSets(const std::function<void(std::vector<EditableEmoteSet>,
                                       "first"));
             return;
         }
-        static const auto query = QStringLiteral(R"(
-query EditableSets {
-  viewer {
-    user { id }
-    editableSets {
-      id name kind
-      owner {
-        id displayName
-        channels { platform displayName activeSet { id } }
-      }
-    }
-  }
-})");
-        JiltvAuth::instance().graphql(
-            query, {},
-            [finish](const QJsonObject &data) {
-                const auto viewer = data.value("viewer").toObject();
-                const auto me =
-                    viewer.value("user").toObject().value("id").toString();
+        jiltvsets::fetchEditable(
+            [finish](const std::vector<jiltvsets::EditableSet> &editable) {
                 std::vector<EditableEmoteSet> sets;
-                const auto valueList = viewer.value("editableSets").toArray();
-                for (const auto &value : valueList)
+                sets.reserve(editable.size());
+                for (const auto &set : editable)
                 {
-                    const auto set = value.toObject();
-                    if (set.value("kind").toString() == "GLOBAL")
-                    {
-                        continue;
-                    }
-                    const auto id = set.value("id").toString();
-                    const auto owner = set.value("owner").toObject();
-                    QString liveIn;
-                    const auto channelList = owner.value("channels").toArray();
-                    for (const auto &channel : channelList)
-                    {
-                        const auto c = channel.toObject();
-                        if (c.value("platform").toString() == "TWITCH" &&
-                            c.value("activeSet")
-                                    .toObject()
-                                    .value("id")
-                                    .toString() == id)
-                        {
-                            liveIn = c.value("displayName").toString();
-                        }
-                    }
                     sets.push_back({
-                        .id = id,
-                        .name = set.value("name").toString(),
-                        .owner = owner.value("id").toString() == me
-                                     ? QString()
-                                     : owner.value("displayName")
-                                           .toString(QStringLiteral("Someone")),
-                        .liveIn = liveIn,
+                        .id = set.id,
+                        .name = set.name,
+                        .owner = set.owner,
+                        .liveIn = set.liveIn,
                     });
                 }
-                // Your own sets first, then each channel's
-                std::ranges::stable_sort(
-                    sets, [](const auto &a, const auto &b) {
-                        return a.owner.isEmpty() && !b.owner.isEmpty();
-                    });
                 finish(std::move(sets), {});
             },
             [finish](const QString &error) {
@@ -3396,8 +3352,33 @@ void ChannelView::updateScrollWidgetGeometries()
     if (this->goToBottom_)
     {
         const auto goToBottomHeight = int(this->scale() * 26);
-        this->goToBottom_->setGeometry(0, this->height() - goToBottomHeight,
-                                       this->width(), goToBottomHeight);
+        QString style = "background-color: rgba(0,0,0,0.66); color: #FFF;";
+        if (modernstyle::enabled())
+        {
+            const auto colors = modernstyle::colors(*this->theme);
+            const auto width =
+                std::min(this->width(),
+                         this->goToBottom_->fontMetrics().horizontalAdvance(
+                             this->goToBottom_->text()) +
+                             int(this->scale() * 32));
+            this->goToBottom_->setGeometry(
+                (this->width() - width) / 2,
+                this->height() - goToBottomHeight - int(this->scale() * 8),
+                width, goToBottomHeight);
+            style = QStringLiteral("QLabel { background-color: %1; color: %2; "
+                                   "border: none; border-radius: %3px; }")
+                        .arg(colors.surfaceHover.name(), colors.text.name())
+                        .arg((goToBottomHeight / 2) - 1);
+        }
+        else
+        {
+            this->goToBottom_->setGeometry(0, this->height() - goToBottomHeight,
+                                           this->width(), goToBottomHeight);
+        }
+        if (this->goToBottom_->styleSheet() != style)
+        {
+            this->goToBottom_->setStyleSheet(style);
+        }
     }
 
     this->updateRoundedChildMasks();
@@ -5293,7 +5274,38 @@ void ChannelView::paintChat(QPainter &painter, const QRegion &area)
     this->drawMessages(painter, area);
 
     // draw paused sign
-    if (this->paused())
+    if (this->paused() && modernstyle::enabled())
+    {
+        const auto scale = this->scale();
+        const auto colors = modernstyle::colors(*this->theme);
+        const auto font =
+            getApp()->getFonts()->getFont(FontStyle::UiMedium, scale);
+        const QString text = "Paused";
+        const auto textWidth = QFontMetrics(font).horizontalAdvance(text);
+        const QRectF pill(8 * scale, 8 * scale, textWidth + (38 * scale),
+                          26 * scale);
+        const auto barHeight = 10 * scale;
+        const auto barY = pill.center().y() - (barHeight / 2);
+
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colors.surfaceHover);
+        painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2);
+        painter.setBrush(colors.text);
+        for (const auto offset : {12.0F, 17.0F})
+        {
+            painter.drawRoundedRect(QRectF(pill.left() + (offset * scale), barY,
+                                           3 * scale, barHeight),
+                                    scale, scale);
+        }
+        painter.setFont(font);
+        painter.setPen(colors.text);
+        painter.drawText(pill.adjusted(26 * scale, 0, 0, 0),
+                         Qt::AlignLeft | Qt::AlignVCenter, text);
+        painter.restore();
+    }
+    else if (this->paused())
     {
         auto baseSize = 20;
         auto scale = this->scale();
@@ -5494,6 +5506,12 @@ void ChannelView::drawMessages(QPainter &painter, const QRegion &area)
         if (area.intersects(messageRect))
         {
             auto paintResult = layout->paint(ctx);
+            if (modernstyle::enabled() && layout == this->hoveredLayout_)
+            {
+                auto hover = this->messageColors_.regularText;
+                hover.setAlpha(12);
+                painter.fillRect(messageRect, hover);
+            }
             const auto &message = layout->getMessagePtr();
             if (message != nullptr &&
                 this->nukePreviewMessageIds_.contains(message->id))
@@ -5780,8 +5798,23 @@ void ChannelView::enterEvent(QEvent * /*event*/)
 {
 }
 
+void ChannelView::setHoveredLayout(const MessageLayout *layout)
+{
+    if (!modernstyle::enabled() ||
+        this->underlyingChannel_->getType() == Channel::Type::None)
+    {
+        layout = nullptr;
+    }
+    if (this->hoveredLayout_ != layout)
+    {
+        this->hoveredLayout_ = layout;
+        this->update();
+    }
+}
+
 void ChannelView::leaveEvent(QEvent * /*event*/)
 {
+    this->setHoveredLayout(nullptr);
     this->tooltipWidget_->hide();
 
     this->unpause(PauseReason::Mouse);
@@ -5881,8 +5914,10 @@ void ChannelView::mouseMoveEvent(QMouseEvent *event)
     {
         this->setCursor(Qt::ArrowCursor);
         this->tooltipWidget_->hide();
+        this->setHoveredLayout(nullptr);
         return;
     }
+    this->setHoveredLayout(layout.get());
 
     if (this->isScrolling_)
     {

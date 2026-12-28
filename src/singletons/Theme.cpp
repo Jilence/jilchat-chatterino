@@ -10,6 +10,9 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Resources.hpp"
+#include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QColor>
 #include <QDir>
@@ -465,6 +468,25 @@ Theme::Theme(const Paths &paths)
     this->darkSystemThemeName.connect(updateIfSystem, false);
     this->lightSystemThemeName.connect(updateIfSystem, false);
 
+    for (auto *setting : {
+             &getSettings()->useNewDesign,
+             &getSettings()->newDesignCompactChat,
+             &getSettings()->newDesignAnimations,
+         })
+    {
+        setting->connect(
+            [this](const auto &) {
+                this->currentThemeJson_ = {};
+                this->update();
+                if (auto *app = tryGetApp())
+                {
+                    app->getWindows()->forceLayoutChannelViews();
+                    app->getWindows()->invalidateChannelViewBuffers();
+                }
+            },
+            false);
+    }
+
     this->loadAvailableThemes(paths);
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -483,6 +505,7 @@ Theme::Theme(const Paths &paths)
 
 void Theme::update()
 {
+    modernstyle::readSettings();
     auto currentTheme = [&]() -> QString {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
         if (this->isSystemTheme())
@@ -563,6 +586,7 @@ void Theme::update()
     }
 
     this->parseFrom(runtimeTheme, isCustomTheme);
+    modernstyle::applyToApplication(*this);
     this->currentThemePath_ = themePath;
 
     auto parseTs = double(timer.nsecsElapsed()) * nsToMs;
@@ -764,6 +788,7 @@ void Theme::parseFrom(const QJsonObject &root, bool isCustomTheme)
         this->customization.useThemeFonts = false;
         this->customization.useThemeFontSizes = false;
     }
+    modernstyle::applyToTheme(*this, !isCustomTheme);
     this->customization.clearDisabledFontOverrides();
     Fonts::setThemeOverrides({
         .chatFamily = this->customization.chatFontFamily,
@@ -788,6 +813,10 @@ void Theme::parseFrom(const QJsonObject &root, bool isCustomTheme)
         this->isLightTheme()
             ? u"#68B1FF"_s
             : this->tabs.selected.backgrounds.regular.name(QColor::HexArgb));
+    if (modernstyle::enabled())
+    {
+        this->splits.input.styleSheet.clear();
+    }
 
     if (this->isLightTheme())
     {

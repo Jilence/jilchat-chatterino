@@ -7,6 +7,7 @@
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QApplication>
 #include <QCursor>
@@ -318,7 +319,7 @@ void GifPickerDialog::themeChangedEvent()
     muted.setAlpha(150);
     palette.setColor(QPalette::PlaceholderText, muted);
     this->setPalette(palette);
-    this->setStyleSheet(
+    auto style =
         QStringLiteral(R"(
         QWidget#GifPickerBody QLabel { color: %2; }
         QTabBar::tab {
@@ -353,7 +354,27 @@ void GifPickerDialog::themeChangedEvent()
                  this->theme->scrollbars.background.name(QColor::HexArgb),
                  this->theme->scrollbars.thumb.name(QColor::HexArgb),
                  this->theme->scrollbars.thumbSelected.name(QColor::HexArgb))
-            .arg(qRound(8 * this->scale())));
+            .arg(qRound(8 * this->scale()));
+    if (modernstyle::enabled())
+    {
+        const auto colors = modernstyle::colors(*this->theme);
+        style += QStringLiteral(R"(
+        QTabBar::tab {
+            background: transparent; border: none; border-radius: 10px;
+            padding: 5px 10px; margin: 2px;
+        }
+        QTabBar::tab:selected { background: %1; }
+        QLineEdit, QPushButton {
+            background: %2; border: 1px solid %2; border-radius: 12px;
+            min-height: 24px;
+        }
+        QLineEdit { padding: 0 10px; }
+        QPushButton { padding: 0 12px; }
+        QPushButton:hover { background: %1; border-color: %1; }
+    )")
+                     .arg(colors.surfaceHover.name(), colors.surface.name());
+    }
+    this->setStyleSheet(style);
 }
 
 void GifPickerDialog::showDialog(TwitchChannel *channel,

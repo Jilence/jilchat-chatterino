@@ -10,6 +10,7 @@
 #include "controllers/highlights/Model.hpp"
 #include "controllers/highlights/types/AnyHighlight.hpp"  // IWYU pragma: keep
 #include "singletons/Settings.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/TableStyles.hpp"
 
 #include <QAbstractItemView>
@@ -126,7 +127,9 @@ HighlightingWidget::HighlightingWidget()
     view->horizontalHeader()->resizeSection(
         highlights::Model::Column::Enabled,
         view->horizontalHeader()->fontMetrics().horizontalAdvance("Disabled") +
-            45);  // magic number to ensure we're wide enough with text + icon. might not work super well on other platforms / DPIs? idk!
+            (modernstyle::enabled()
+                 ? 75
+                 : 45));  // magic number to ensure we're wide enough with text + icon. might not work super well on other platforms / DPIs? idk!
     view->horizontalHeader()->setSectionResizeMode(
         highlights::Model::Column::Sound, QHeaderView::ResizeToContents);
     view->horizontalHeader()->setSectionResizeMode(
@@ -187,7 +190,10 @@ HighlightingWidget::HighlightingWidget()
     buttons->addWidget(add);
 
     auto *edit = new QPushButton("Edit...");
-    edit->setIcon(QIcon(":/buttons/edit.svg"));
+    edit->setIcon(
+        modernstyle::enabled()
+            ? modernstyle::icon(":/buttons/edit.svg", QColor("#c8c8c8"))
+            : QIcon(":/buttons/edit.svg"));
     buttons->addWidget(edit);
     QObject::connect(edit, &QPushButton::clicked, this, [this, view] {
         auto selectedRow = view->selectionModel()->selectedRows(0);

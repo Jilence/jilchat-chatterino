@@ -19,6 +19,7 @@
 #include "singletons/WindowManager.hpp"
 #include "util/Clipboard.hpp"
 #include "widgets/dialogs/ColorPickerDialog.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QBuffer>
 #include <QCheckBox>
@@ -2221,7 +2222,8 @@ void CustomizationPage::buildUi()
     tabs->addTab(this->buildInterfaceTab(), u"Interface"_s);
     tabs->addTab(this->buildBackgroundTab(), u"Background"_s);
     tabs->addTab(this->buildTextTab(), u"Text"_s);
-    tabs->addTab(this->buildShareTab(), u"Import and export"_s);
+    tabs->addTab(this->buildShareTab(),
+                 modernstyle::enabled() ? u"Share"_s : u"Import and export"_s);
     workspace->addWidget(tabs);
     workspace->setStretchFactor(0, 2);
     workspace->setStretchFactor(1, 3);
@@ -2364,6 +2366,7 @@ QWidget *CustomizationPage::buildColorsTab()
         button->setFixedWidth(34);
         auto *input = new QLineEdit;
         input->setMaxLength(9);
+        input->setObjectName(u"colorValue"_s);
         container->setToolTip(definition.description);
         button->setToolTip(definition.description);
         input->setToolTip(definition.description);
@@ -2493,6 +2496,7 @@ QWidget *CustomizationPage::makeColorControl(
     button->setFixedWidth(34);
     auto *input = new QLineEdit;
     input->setMaxLength(9);
+    input->setObjectName(u"colorValue"_s);
     input->setMaximumWidth(110);
     container->setToolTip(tooltip);
     button->setToolTip(tooltip);

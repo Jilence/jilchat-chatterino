@@ -27,6 +27,7 @@
 #include "util/FormatTime.hpp"
 #include "util/Helpers.hpp"
 #include "util/Variant.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 namespace {
 
@@ -316,7 +317,8 @@ void appendReplyButtons(KickMessageBuilder &builder)
 {
     if (builder->replyThread)
     {
-        auto &img = getResources().buttons.replyThreadDark;
+        auto &img = modernstyle::resource(
+            getResources().buttons.replyThreadDark, "replyThread");
         builder
             .emplace<CircularImageElement>(Image::fromResourcePixmap(img, 0.15),
                                            2, Qt::gray,
@@ -325,7 +327,8 @@ void appendReplyButtons(KickMessageBuilder &builder)
     }
     else
     {
-        auto &img = getResources().buttons.replyDark;
+        auto &img =
+            modernstyle::resource(getResources().buttons.replyDark, "reply");
         builder
             .emplace<CircularImageElement>(Image::fromResourcePixmap(img, 0.15),
                                            2, Qt::gray,

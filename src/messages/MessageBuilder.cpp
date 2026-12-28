@@ -76,6 +76,7 @@
 #include "util/PreferredEmoteProvider.hpp"
 #include "util/QStringHash.hpp"
 #include "util/Variant.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/Window.hpp"
 
 #include <boost/variant.hpp>
@@ -2843,7 +2844,8 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         {
             if (thread)
             {
-                auto &img = getResources().buttons.replyThreadDark;
+                auto &img = modernstyle::resource(
+                    getResources().buttons.replyThreadDark, "replyThread");
                 builder
                     .emplace<CircularImageElement>(
                         Image::fromResourcePixmap(img, 0.15), 2, Qt::gray,
@@ -2852,7 +2854,8 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
             }
             else
             {
-                auto &img = getResources().buttons.replyDark;
+                auto &img = modernstyle::resource(
+                    getResources().buttons.replyDark, "reply");
                 builder
                     .emplace<CircularImageElement>(
                         Image::fromResourcePixmap(img, 0.15), 2, Qt::gray,

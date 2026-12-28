@@ -506,6 +506,7 @@ TabDescriptor TabDescriptor::loadFromJSON(const QJsonObject &tabObj)
     tab.highlightsEnabled_ = tabObj.value("highlightsEnabled").toBool(true);
 
     tab.alwaysShow_ = tabObj.value("alwaysShow").toBool(false);
+    tab.pinned_ = tabObj.value("pinned").toBool(false);
 
     QJsonObject splitRoot = tabObj.value("splits2").toObject();
 

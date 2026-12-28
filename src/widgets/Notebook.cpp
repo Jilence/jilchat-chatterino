@@ -16,10 +16,14 @@
 #include "singletons/WindowManager.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
 #include "widgets/buttons/InitUpdateButton.hpp"
+#include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/PixmapButton.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
+#include "widgets/dialogs/switcher/QuickSwitcherPopup.hpp"
+#include "widgets/helper/ChannelSidebar.hpp"
 #include "widgets/helper/ChannelView.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/NotebookTab.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/splits/Split.hpp"
@@ -37,6 +41,7 @@
 #include <QWheelEvent>
 #include <QWidget>
 
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <ranges>
@@ -767,7 +772,10 @@ void Notebook::updateTabVisibility()
 {
     for (auto &item : this->items_)
     {
-        item.tab->setVisible(this->shouldShowTab(item.tab));
+        item.tab->setVisible(this->shouldShowTab(item.tab) &&
+                             !this->usesSidebar() &&
+                             std::ranges::find(this->overflowTabs_, item.tab) ==
+                                 this->overflowTabs_.end());
     }
 }
 
@@ -780,14 +788,14 @@ void Notebook::setShowAddButton(bool value)
 {
     this->showAddButton_ = value;
 
-    this->addButton_->setHidden(!value);
+    this->addButton_->setHidden(!value || this->usesSidebar());
 
     this->refresh();
 }
 
 void Notebook::resizeAddButton()
 {
-    int h = static_cast<int>((NOTEBOOK_TAB_HEIGHT - 1) * this->scale());
+    int h = static_cast<int>((notebookTabHeight() - 1) * this->scale());
     this->addButton_->setFixedSize(h, h);
 }
 
@@ -829,6 +837,18 @@ void Notebook::performLayout(bool animated)
         filteredItems.assign(this->items_.begin(), this->items_.end());
     }
 
+    this->updateViewWidgets();
+    if (this->usesSidebar())
+    {
+        this->performSidebarLayout(filteredItems);
+        return;
+    }
+    if (this->showTabs_ && (this->tabView_ == TabView::SingleRow ||
+                            this->tabView_ == TabView::CurrentOnly))
+    {
+        filteredItems = this->visibleInRow(filteredItems);
+    }
+
     for (std::size_t i = 0; i < filteredItems.size(); ++i)
     {
         filteredItems[i].tab->setVisibleEdgeFlags(
@@ -836,7 +856,7 @@ void Notebook::performLayout(bool animated)
     }
 
     const auto scale = this->scale();
-    const auto tabHeight = int(NOTEBOOK_TAB_HEIGHT * scale);
+    const auto tabHeight = int(notebookTabHeight() * scale);
     const auto spacing = static_cast<int>(2 * this->scale());
     auto minimumTabAreaSpace = static_cast<int>(tabHeight * 0.5);
     auto lineThickness = spacing;
@@ -854,7 +874,8 @@ void Notebook::performLayout(bool animated)
         .minimumTabAreaSpace = minimumTabAreaSpace,
         .addButtonWidth = this->showAddButton_ ? tabHeight : 0,
         .lineThickness = lineThickness,
-        .tabSpacer = std::max(1, static_cast<int>(scale)),
+        .tabSpacer =
+            modernstyle::enabled() ? 0 : std::max(1, static_cast<int>(scale)),
         .buttonWidth = tabHeight,
         .buttonHeight = tabHeight - 1,
         .items = filteredItems,
@@ -881,6 +902,16 @@ void Notebook::performLayout(bool animated)
         if (this->showAddButton_)
         {
             this->addButton_->raise();
+        }
+        if (this->overflowButton_ != nullptr &&
+            !this->overflowButton_->isHidden())
+        {
+            this->overflowButton_->move(this->addButton_->pos());
+            this->addButton_->move(this->addButton_->x() +
+                                       this->overflowButton_->width() +
+                                       ctx.tabSpacer,
+                                   this->addButton_->y());
+            this->overflowButton_->raise();
         }
     }
 }
@@ -915,7 +946,8 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
     {
         auto layoutWrappedLine = [&](std::span<Item> line, int x, const int y,
                                      int accumulatedWidth) {
-            if (line.empty() || !this->growWrappedNotebookLines)
+            if (line.empty() || !this->growWrappedNotebookLines ||
+                this->tabView_ != TabView::AllTabs)
             {
                 return;
             }
@@ -1287,6 +1319,33 @@ void Notebook::scrollTabs(QWheelEvent *event)
 
 void Notebook::setTabLocation(NotebookTabLocation location)
 {
+    this->requestedTabLocation_ = location;
+    this->applyTabLocation();
+}
+
+NotebookTabLocation Notebook::effectiveTabLocation() const
+{
+    switch (this->tabView_)
+    {
+        case TabView::Sidebar:
+        case TabView::SidebarPictures:
+            return this->requestedTabLocation_ == NotebookTabLocation::Right
+                       ? NotebookTabLocation::Right
+                       : NotebookTabLocation::Left;
+        case TabView::SingleRow:
+        case TabView::CurrentOnly:
+            return this->requestedTabLocation_ == NotebookTabLocation::Bottom
+                       ? NotebookTabLocation::Bottom
+                       : NotebookTabLocation::Top;
+        case TabView::AllTabs:
+        default:
+            return this->requestedTabLocation_;
+    }
+}
+
+void Notebook::applyTabLocation()
+{
+    const auto location = this->effectiveTabLocation();
     if (location != this->tabLocation_)
     {
         this->tabLocation_ = location;
@@ -1301,9 +1360,233 @@ void Notebook::setTabLocation(NotebookTabLocation location)
     }
 }
 
+void Notebook::setTabView(TabView view)
+{
+    if (this->tabView_ == view)
+    {
+        return;
+    }
+    this->tabView_ = view;
+    this->applyTabLocation();
+    this->refresh();
+    this->update();
+}
+
+bool Notebook::usesSidebar() const
+{
+    return this->showTabs_ && (this->tabView_ == TabView::Sidebar ||
+                               this->tabView_ == TabView::SidebarPictures);
+}
+
+void Notebook::updateViewWidgets()
+{
+    this->overflowTabs_.clear();
+    const bool sidebar = this->usesSidebar();
+    if (sidebar && this->sidebar_ == nullptr)
+    {
+        this->sidebar_ = new ChannelSidebar(this);
+        this->sidebar_->onSelected = [this](NotebookTab *tab) {
+            this->select(tab->page);
+        };
+        this->sidebar_->onAdd = [this] {
+            this->addButton_->leftClicked();
+        };
+        this->sidebar_->onSearch = [this] {
+            this->openTabSearch();
+        };
+    }
+    if (this->sidebar_ != nullptr)
+    {
+        this->sidebar_->setVisible(sidebar);
+        if (!sidebar)
+        {
+            this->sidebar_->setTabs({}, false);
+        }
+    }
+    if (this->overflowButton_ != nullptr)
+    {
+        this->overflowButton_->hide();
+    }
+    this->addButton_->setHidden(!this->showAddButton_ || sidebar);
+}
+
+void Notebook::performSidebarLayout(const std::vector<Item> &items)
+{
+    const auto buttonSize = static_cast<int>(
+        static_cast<float>(notebookTabHeight()) * this->scale());
+    const auto buttons = static_cast<int>(this->visibleButtonCount());
+    const bool onlyPictures = this->tabView_ == TabView::SidebarPictures;
+    const auto width = std::max(this->sidebar_->preferredWidth(onlyPictures),
+                                buttons * buttonSize);
+    const bool isRight = this->tabLocation_ == NotebookTabLocation::Right;
+    const auto left = isRight ? this->width() - width : 0;
+    const auto top = buttons > 0 ? buttonSize : 0;
+
+    auto x = left;
+    for (auto *button : this->customButtons_)
+    {
+        if (button->isHidden())
+        {
+            continue;
+        }
+        button->setFixedSize(buttonSize, buttonSize - 1);
+        button->move(x, 0);
+        x += buttonSize;
+    }
+
+    this->sidebar_->setGeometry(left, top, width, this->height() - top);
+    std::vector<NotebookTab *> tabs;
+    tabs.reserve(items.size());
+    for (const auto &item : items)
+    {
+        tabs.push_back(item.tab);
+    }
+    this->sidebar_->setTabs(std::move(tabs), onlyPictures);
+    this->sidebar_->raise();
+
+    if (this->selectedPage_ != nullptr)
+    {
+        this->selectedPage_->setGeometry(isRight ? 0 : width, 0,
+                                         this->width() - width, this->height());
+        this->selectedPage_->raise();
+    }
+}
+
+std::vector<Notebook::Item> Notebook::visibleInRow(
+    const std::vector<Item> &items)
+{
+    if (this->overflowButton_ == nullptr)
+    {
+        this->overflowButton_ = new LabelButton({}, this);
+        QObject::connect(this->overflowButton_, &Button::leftClicked, this,
+                         [this] {
+                             this->openTabSearch();
+                         });
+    }
+
+    std::vector<Item> sorted;
+    const auto collect = [&](auto &&matches) {
+        for (const auto &item : items)
+        {
+            if (matches(item.tab))
+            {
+                sorted.push_back(item);
+            }
+        }
+    };
+    if (this->tabView_ == TabView::SingleRow)
+    {
+        collect([](const NotebookTab *tab) {
+            return tab->isPinned();
+        });
+        collect([](const NotebookTab *tab) {
+            return !tab->isPinned() && tab->isLive();
+        });
+        collect([](const NotebookTab *tab) {
+            return !tab->isPinned() && !tab->isLive() && tab->isSelected();
+        });
+    }
+    else
+    {
+        collect([](const NotebookTab *tab) {
+            return tab->isSelected();
+        });
+    }
+
+    const auto scale = this->scale();
+    const auto height =
+        static_cast<int>(static_cast<float>(notebookTabHeight()) * scale);
+    const auto overflowWidth = static_cast<int>(52 * scale);
+    const auto spacer = std::max(1, static_cast<int>(scale));
+    auto available = this->width() - static_cast<int>(8 * scale) -
+                     (static_cast<int>(this->visibleButtonCount()) * height) -
+                     (this->showAddButton_ ? height : 0) - overflowWidth;
+    for (const auto &item : sorted)
+    {
+        if (item.tab->isSelected())
+        {
+            available -= item.tab->minimumTabWidth() + spacer;
+        }
+    }
+
+    std::vector<Item> visible;
+    for (const auto &item : sorted)
+    {
+        const auto width = item.tab->minimumTabWidth() + spacer;
+        if (item.tab->isSelected())
+        {
+            visible.push_back(item);
+        }
+        else if (width <= available)
+        {
+            available -= width;
+            visible.push_back(item);
+        }
+    }
+
+    for (const auto &item : this->items_)
+    {
+        const bool shown =
+            std::ranges::any_of(visible, [&item](const auto &other) {
+                return other.tab == item.tab;
+            });
+        if (!shown)
+        {
+            this->overflowTabs_.push_back(item.tab);
+        }
+        item.tab->setVisible(shown);
+    }
+
+    this->overflowButton_->setText(
+        QStringLiteral("+%1").arg(this->overflowTabs_.size()));
+    this->overflowButton_->setToolTip(QStringLiteral("Search all tabs"));
+    this->overflowButton_->setFixedSize(overflowWidth, height - 1);
+    this->overflowButton_->setHidden(this->overflowTabs_.empty());
+    return visible;
+}
+
+void Notebook::tabUpdated()
+{
+    if (this->tabUpdateQueued_ || !this->usesSidebar() ||
+        this->sidebar_ == nullptr)
+    {
+        return;
+    }
+    this->tabUpdateQueued_ = true;
+    QTimer::singleShot(50, this, [this] {
+        this->tabUpdateQueued_ = false;
+        if (this->usesSidebar())
+        {
+            this->performLayout();
+        }
+    });
+}
+
 void Notebook::paintEvent(QPaintEvent *event)
 {
-    if (!this->showLine_)
+    if (modernstyle::enabled() && this->showTabs_ && this->showLine_ &&
+        !this->usesSidebar())
+    {
+        const auto strip = [this]() -> QRect {
+            switch (this->tabLocation_)
+            {
+                case NotebookTabLocation::Bottom:
+                    return {0, this->lineOffset_, this->width(),
+                            this->height() - this->lineOffset_};
+                case NotebookTabLocation::Left:
+                    return {0, 0, this->lineOffset_, this->height()};
+                case NotebookTabLocation::Right:
+                    return {this->lineOffset_, 0,
+                            this->width() - this->lineOffset_, this->height()};
+                case NotebookTabLocation::Top:
+                default:
+                    return {0, 0, this->width(), this->lineOffset_};
+            }
+        }();
+        QPainter background(this);
+        background.fillRect(strip, modernstyle::colors(*this->theme).surface);
+    }
+    if (!this->showLine_ || this->usesSidebar())
     {
         return;
     }
@@ -1325,14 +1608,14 @@ void Notebook::paintEvent(QPaintEvent *event)
         {
             if (this->tabLocation_ == NotebookTabLocation::Left)
             {
-                painter.fillRect(0, int(NOTEBOOK_TAB_HEIGHT * scale),
+                painter.fillRect(0, int(notebookTabHeight() * scale),
                                  this->lineOffset_, int(2 * scale),
                                  this->theme->tabs.dividerLine);
             }
             else
             {
                 painter.fillRect(this->lineOffset_,
-                                 int(NOTEBOOK_TAB_HEIGHT * scale),
+                                 int(notebookTabHeight() * scale),
                                  this->width() - this->lineOffset_,
                                  int(2 * scale), this->theme->tabs.dividerLine);
             }
@@ -1591,6 +1874,12 @@ SplitNotebook::SplitNotebook(Window *parent)
                 }
             }
         });
+
+    getSettings()->tabView.connect(
+        [this] {
+            this->setTabView(getSettings()->tabView.getEnum());
+        },
+        this->signalHolder_, true);
 
     getSettings()->growWrappedNotebookLines.connect(
         [this](bool value) {
@@ -1889,6 +2178,16 @@ void SplitNotebook::afterPageAdded()
 void SplitNotebook::afterPageRemoved()
 {
     getApp()->getWindows()->queueSave();
+}
+
+void SplitNotebook::openTabSearch()
+{
+    if (auto *window = dynamic_cast<Window *>(this->window()))
+    {
+        auto *switcher = new QuickSwitcherPopup(window);
+        switcher->showAllTabs();
+        switcher->show();
+    }
 }
 
 void SplitNotebook::afterPageMoved()

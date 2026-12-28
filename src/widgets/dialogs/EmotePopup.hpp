@@ -10,6 +10,7 @@
 
 #include <pajlada/signals/signal.hpp>
 #include <QLineEdit>
+#include <QTimer>
 
 namespace chatterino {
 
@@ -17,6 +18,7 @@ struct Link;
 class Channel;
 using ChannelPtr = std::shared_ptr<Channel>;
 class ChannelView;
+class EmoteSectionBar;
 class Notebook;
 class TwitchChannel;
 class KickChannel;
@@ -27,6 +29,7 @@ public:
     EmotePopup(QWidget *parent = nullptr);
 
     void loadChannel(ChannelPtr channel);
+    static void preload(const ChannelPtr &channel, float imageScale);
 
     void closeEvent(QCloseEvent *event) override;
 
@@ -43,6 +46,8 @@ private:
     ChannelView *subEmotesView_{};
     ChannelView *viewEmojis_{};
     ChannelView *favouritesView_{};
+    EmoteSectionBar *sectionBar_{};
+    QWidget *subPage_{};
     /**
      * @brief Visible only when the user has specified a search query into the `search_` input.
      * Otherwise the `notebook_` and all other views are visible.
@@ -55,6 +60,8 @@ private:
 
     QLineEdit *search_;
     Notebook *notebook_;
+    QTimer resizeTimer_;
+    int builtWidth_ = 0;
 
     std::vector<EmotePtr> favouriteEmotes_;
     std::unordered_map<QString, EmojiPtr> favouriteEmojis_;

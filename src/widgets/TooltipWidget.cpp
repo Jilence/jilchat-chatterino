@@ -8,6 +8,7 @@
 #include "messages/Image.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/WindowManager.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QPainter>
 
@@ -16,6 +17,12 @@
 namespace {
 
 constexpr int GRID_NUM_COLS = 3;
+
+QMargins tooltipMargins()
+{
+    return chatterino::modernstyle::enabled() ? QMargins{14, 9, 14, 9}
+                                              : QMargins{10, 5, 10, 5};
+}
 
 #ifdef Q_OS_WIN
 template <typename T>
@@ -283,7 +290,7 @@ void TooltipWidget::initializeVLayout()
 {
     auto *vLayout = new QVBoxLayout(this);
     vLayout->setSizeConstraint(QLayout::SetFixedSize);
-    vLayout->setContentsMargins(10, 5, 10, 5);
+    vLayout->setContentsMargins(tooltipMargins());
     vLayout->setSpacing(10);
     this->vLayout_ = vLayout;
 }
@@ -292,7 +299,7 @@ void TooltipWidget::initializeGLayout()
 {
     auto *gLayout = new QGridLayout(this);
     gLayout->setSizeConstraint(QLayout::SetFixedSize);
-    gLayout->setContentsMargins(10, 5, 10, 5);
+    gLayout->setContentsMargins(tooltipMargins());
     gLayout->setHorizontalSpacing(8);
     gLayout->setVerticalSpacing(10);
     this->gLayout_ = gLayout;
@@ -305,6 +312,17 @@ void TooltipWidget::themeChangedEvent()
 void TooltipWidget::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
+
+    if (modernstyle::enabled())
+    {
+        const modernstyle::Colors colors;
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(colors.border, 1));
+        painter.setBrush(colors.surface);
+        painter.drawRoundedRect(
+            QRectF(this->rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+        return;
+    }
 
     painter.fillRect(this->rect(), QColor(0, 0, 0, int(0.8 * 255)));
 }

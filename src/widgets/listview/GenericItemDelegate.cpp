@@ -4,6 +4,7 @@
 
 #include "widgets/listview/GenericItemDelegate.hpp"
 
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/listview/GenericListItem.hpp"
 
 #include <QAbstractItemView>
@@ -29,7 +30,20 @@ void SwitcherItemDelegate::paint(QPainter *painter,
     {
         if (option.state & QStyle::State_Selected)
         {
-            painter->fillRect(option.rect, option.palette.highlight());
+            if (modernstyle::enabled())
+            {
+                auto color = option.palette.color(QPalette::Text);
+                color.setAlphaF(0.12F);
+                painter->save();
+                painter->setRenderHint(QPainter::Antialiasing);
+                painter->fillPath(
+                    modernstyle::hoverShape(QRectF(option.rect), 1.F), color);
+                painter->restore();
+            }
+            else
+            {
+                painter->fillRect(option.rect, option.palette.highlight());
+            }
         }
 
         item->paint(painter, option.rect);

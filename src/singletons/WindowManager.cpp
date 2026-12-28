@@ -1168,6 +1168,10 @@ void WindowManager::encodeTab(SplitContainer *tab, bool isSelected,
     obj.insert("highlightsEnabled", tab->getTab()->hasHighlightsEnabled());
 
     obj.insert("alwaysShow", tab->getTab()->alwaysShow());
+    if (tab->getTab()->isPinned())
+    {
+        obj.insert("pinned", true);
+    }
 
     // splits
     obj.insert("splits2", std::visit(
@@ -1306,6 +1310,7 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
             page->getTab()->setHighlightsEnabled(tab.highlightsEnabled_);
 
             page->getTab()->setAlwaysShow(tab.alwaysShow_);
+            page->getTab()->setPinned(tab.pinned_);
 
             if (tab.rootNode_)
             {

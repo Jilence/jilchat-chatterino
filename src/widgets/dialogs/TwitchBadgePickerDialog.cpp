@@ -48,10 +48,12 @@
 #include "widgets/buttons/Button.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/dialogs/ColorPickerDialog.hpp"
+#include "widgets/dialogs/JiltvSignInDialog.hpp"
 #include "widgets/helper/AvatarFrame.hpp"
 #include "widgets/helper/color/ColorButton.hpp"
 #include "widgets/helper/Line.hpp"
 #include "widgets/helper/MessageView.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/TooltipWidget.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
@@ -115,7 +117,17 @@ constexpr QSize BADGE_ICON_SIZE(36, 36);
 constexpr int FRAME_TILE_SIZE = 56;
 constexpr float BADGE_IMAGE_SCALE =
     float(BADGE_ICON_SIZE.width()) / float(BADGE_ICON_SIZE.width() / 2);
-constexpr char BADGE_SELECTED_COLOR[] = "#9146ff";
+QColor badgeSelectedColor()
+{
+    return modernstyle::enabled()
+               ? modernstyle::colors(*getApp()->getThemes()).text
+               : QColor("#9146ff");
+}
+
+int badgeTileRadius()
+{
+    return modernstyle::enabled() ? 8 : 3;
+}
 constexpr auto MOLTORINO_BADGES_URL = "https://api.moltorino.com/v2/badges";
 constexpr auto JILCHAT_ALL_BADGES_URL = "https://api.jil.chat/v1/badges";
 constexpr auto JILCHAT_USER_BADGES_URL =
@@ -196,6 +208,10 @@ constexpr auto SOLRINO_PROFILE_URL =
 
 int scaledSeparatorHeight(float scale)
 {
+    if (modernstyle::enabled())
+    {
+        return 0;
+    }
     return std::max(1, int(HEADER_SEPARATOR_HEIGHT * scale));
 }
 
@@ -317,6 +333,15 @@ void paintBadgeTileBackground(QPainter &painter, const QRect &rect,
         bg = theme->isLightTheme() ? bg.darker(112) : bg.lighter(125);
     }
 
+    if (modernstyle::enabled())
+    {
+        const auto colors = modernstyle::colors(*theme);
+        bg = isDown       ? colors.thumb
+             : underMouse ? colors.surfaceHover
+                          : colors.surface;
+        border = bg;
+    }
+
     painter.setPen(QPen(border, 1));
     painter.setBrush(bg);
     if (round)
@@ -325,7 +350,7 @@ void paintBadgeTileBackground(QPainter &painter, const QRect &rect,
     }
     else
     {
-        painter.drawRoundedRect(rect, 3, 3);
+        painter.drawRoundedRect(rect, badgeTileRadius(), badgeTileRadius());
     }
 }
 
@@ -342,7 +367,8 @@ void paintBadgeTileFocusRing(QPainter &painter, const QRect &rect,
     }
     else
     {
-        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 3, 3);
+        painter.drawRoundedRect(rect.adjusted(1, 1, -1, -1), badgeTileRadius(),
+                                badgeTileRadius());
     }
 }
 
@@ -384,8 +410,8 @@ protected:
 
         if (this->isChecked())
         {
-            trackBg = QColor("#9146ff");
-            trackBorder = QColor("#9146ff");
+            trackBg = badgeSelectedColor();
+            trackBorder = trackBg;
         }
         else if (this->underMouse() && this->isEnabled())
         {
@@ -412,6 +438,10 @@ protected:
                               knobDiameter);
 
         auto knobColor = QColor("#ffffff");
+        if (modernstyle::enabled() && this->isChecked())
+        {
+            knobColor = modernstyle::colors(*theme).base;
+        }
         if (!this->isEnabled())
         {
             knobColor.setAlpha(180);
@@ -587,7 +617,7 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
             if (this->round_)
             {
@@ -595,7 +625,8 @@ protected:
             }
             else
             {
-                painter.drawRoundedRect(selectionRect, 3, 3);
+                painter.drawRoundedRect(selectionRect, badgeTileRadius(),
+                                        badgeTileRadius());
             }
             const auto innerRect = selectionRect.adjusted(2, 2, -2, -2);
             paintBadgeTileBackground(painter, innerRect, this->underMouse(),
@@ -697,9 +728,10 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(selectionRect, 3, 3);
+            painter.drawRoundedRect(selectionRect, badgeTileRadius(),
+                                    badgeTileRadius());
             const auto innerRect = selectionRect.adjusted(2, 2, -2, -2);
             paintBadgeTileBackground(painter, innerRect, this->underMouse(),
                                      this->isDown());
@@ -809,9 +841,10 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(selectionRect, 3, 3);
+            painter.drawRoundedRect(selectionRect, badgeTileRadius(),
+                                    badgeTileRadius());
             paintBadgeTileBackground(painter,
                                      selectionRect.adjusted(2, 2, -2, -2),
                                      this->underMouse(), this->isDown());
@@ -943,9 +976,10 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(selectionRect, 3, 3);
+            painter.drawRoundedRect(selectionRect, badgeTileRadius(),
+                                    badgeTileRadius());
             paintBadgeTileBackground(painter,
                                      selectionRect.adjusted(2, 2, -2, -2),
                                      this->underMouse(), this->isDown());
@@ -1163,7 +1197,7 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
             painter.drawEllipse(selectionRect);
             paintBadgeTileBackground(painter,
@@ -1286,9 +1320,10 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(selectionRect, 3, 3);
+            painter.drawRoundedRect(selectionRect, badgeTileRadius(),
+                                    badgeTileRadius());
             paintBadgeTileBackground(painter,
                                      selectionRect.adjusted(2, 2, -2, -2),
                                      this->underMouse(), this->isDown());
@@ -1785,9 +1820,10 @@ protected:
         if (this->selected_)
         {
             const auto selectionRect = this->rect().adjusted(1, 1, -2, -2);
-            painter.setPen(QPen(QColor(BADGE_SELECTED_COLOR), 2));
+            painter.setPen(QPen(badgeSelectedColor(), 2));
             painter.setBrush(Qt::NoBrush);
-            painter.drawRoundedRect(selectionRect, 3, 3);
+            painter.drawRoundedRect(selectionRect, badgeTileRadius(),
+                                    badgeTileRadius());
             const auto innerRect = selectionRect.adjusted(2, 2, -2, -2);
             paintBadgeTileBackground(painter, innerRect, this->underMouse(),
                                      this->isDown());
@@ -3910,7 +3946,7 @@ void TwitchBadgePickerDialog::refreshStyle()
     auto *fonts = getApp()->getFonts();
     const auto rawScale = this->scale();
     const auto effectiveScale = rawScale;
-    const int radius = std::max(1, int(2 * rawScale));
+    const int radius = modernstyle::controlRadius(rawScale);
     const int inputPaddingX = std::max(4, int(5 * effectiveScale));
     const int inputMinHeight = std::max(14, int(20 * effectiveScale));
     const int scrollbarWidth = std::max(3, int(4 * effectiveScale));
@@ -4013,7 +4049,8 @@ void TwitchBadgePickerDialog::refreshStyle()
 
     this->closeButton_->setColor(textColor);
 
-    this->setStyleSheet(QStringLiteral(R"(
+    auto style =
+        QStringLiteral(R"(
         QWidget#TwitchBadgePickerDialogRoot {
             background: %1;
             color: %2;
@@ -4143,13 +4180,41 @@ void TwitchBadgePickerDialog::refreshStyle()
             color: %2;
         }
     )")
-                            .arg(bg, text, border, muted, inputBg,
-                                 QString::number(radius), focusedBorder,
-                                 hoverBg, QString::number(inputPaddingX),
-                                 QString::number(scrollbarWidth),
-                                 QString::number(scrollbarRadius),
-                                 QString::number(scrollbarMinHeight),
-                                 QString::number(inputMinHeight)));
+            .arg(bg, text, border, muted, inputBg, QString::number(radius),
+                 focusedBorder, hoverBg, QString::number(inputPaddingX),
+                 QString::number(scrollbarWidth),
+                 QString::number(scrollbarRadius),
+                 QString::number(scrollbarMinHeight),
+                 QString::number(inputMinHeight));
+    if (modernstyle::enabled())
+    {
+        const auto colors = modernstyle::colors(*theme);
+        style += QStringLiteral(R"(
+        QPushButton#TwitchBadgePickerTab {
+            background: %1; border-color: %1; padding: 4px 10px;
+        }
+        QPushButton#TwitchBadgePickerTab:hover:!checked {
+            background: %2; border-color: %2;
+        }
+        QPushButton#TwitchBadgePickerTab:checked,
+        QPushButton#TwitchBadgePickerApplyButton {
+            background: %3; color: %4; border-color: %3;
+        }
+        QPushButton#TwitchBadgePickerApplyButton:hover:enabled {
+            background: %3; border-color: %3;
+        }
+        QWidget#TwitchBadgePickerSettingRow {
+            background: %1; border-color: %1;
+        }
+        QWidget#TwitchBadgePickerPreview {
+            background: %5; border-color: %5;
+        }
+    )")
+                     .arg(colors.surface.name(), colors.surfaceHover.name(),
+                          colors.text.name(), colors.base.name(),
+                          theme->messages.backgrounds.regular.name());
+    }
+    this->setStyleSheet(style);
 }
 
 int TwitchBadgePickerDialog::tabRowsWidth() const
@@ -7058,127 +7123,8 @@ void TwitchBadgePickerDialog::signInJiltv()
     this->windowDeactivateAction = WindowDeactivateAction::Nothing;
     const QPointer<TwitchBadgePickerDialog> self = this;
 
-    QDialog dialog;
-    dialog.setWindowTitle(QStringLiteral("Sign in with JilTV"));
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *intro =
-        new QLabel(QStringLiteral("Getting a code from JilTV..."), &dialog);
-    intro->setWordWrap(true);
-    layout->addWidget(intro);
-
-    auto *codeLabel = new QLabel(&dialog);
-    codeLabel->setAlignment(Qt::AlignCenter);
-    codeLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    auto codeFont = codeLabel->font();
-    codeFont.setPointSizeF(codeFont.pointSizeF() * 2.2);
-    codeFont.setBold(true);
-    codeFont.setLetterSpacing(QFont::AbsoluteSpacing, 3);
-    codeLabel->setFont(codeFont);
-    codeLabel->hide();
-    layout->addWidget(codeLabel);
-
-    auto *openButton =
-        new QPushButton(QStringLiteral("Open jiltv.app"), &dialog);
-    openButton->hide();
-    layout->addWidget(openButton);
-
-    auto *stateLabel = new QLabel(&dialog);
-    stateLabel->setWordWrap(true);
-    layout->addWidget(stateLabel);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, &dialog);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog,
-                     &QDialog::reject);
-    layout->addWidget(buttons);
-
-    // Polling, until the user answers or the code expires
-    QTimer pollTimer;
-    pollTimer.setSingleShot(true);
-    QString deviceCode;
-    int interval = 5;
-    QDateTime deadline;
     QString failure;
-
-    const auto fail = [&](const QString &text) {
-        failure = text;
-        dialog.reject();
-    };
-
-    QObject::connect(&pollTimer, &QTimer::timeout, &dialog, [&] {
-        if (QDateTime::currentDateTimeUtc() > deadline)
-        {
-            fail(QStringLiteral("The JilTV code expired. Sign in again."));
-            return;
-        }
-        const QPointer<QDialog> alive = &dialog;
-        JiltvAuth::instance().poll(deviceCode, [&, alive](
-                                                   JiltvAuth::PollResult result,
-                                                   const QString &error) {
-            if (!alive)
-            {
-                return;
-            }
-            switch (result)
-            {
-                case JiltvAuth::PollResult::Done:
-                    dialog.accept();
-                    return;
-                case JiltvAuth::PollResult::SlowDown:
-                    interval += 5;
-                    [[fallthrough]];
-                case JiltvAuth::PollResult::Pending:
-                    pollTimer.start(interval * 1000);
-                    return;
-                case JiltvAuth::PollResult::Denied:
-                    fail(QStringLiteral("You declined the sign-in on "
-                                        "JilTV."));
-                    return;
-                case JiltvAuth::PollResult::Expired:
-                    fail(QStringLiteral(
-                        "The JilTV code expired. Sign in again."));
-                    return;
-                case JiltvAuth::PollResult::Failed:
-                    fail(QStringLiteral("JilTV sign-in failed: %1").arg(error));
-                    return;
-            }
-        });
-    });
-
-    const QPointer<QDialog> alive = &dialog;
-    JiltvAuth::requestDeviceCode(
-        [&, alive](const JiltvAuth::DeviceCode &code) {
-            if (!alive)
-            {
-                return;
-            }
-            deviceCode = code.deviceCode;
-            interval = std::max(code.interval, 1);
-            deadline = QDateTime::currentDateTimeUtc().addSecs(code.expiresIn);
-            intro->setText(QStringLiteral(
-                "Open jiltv.app, check that it shows this code and click "
-                "Allow:"));
-            codeLabel->setText(code.userCode);
-            codeLabel->show();
-            const auto url = code.verificationUriComplete.isEmpty()
-                                 ? code.verificationUri
-                                 : code.verificationUriComplete;
-            QObject::connect(openButton, &QPushButton::clicked, &dialog, [url] {
-                openWebUrl(QUrl(url));
-            });
-            openButton->show();
-            stateLabel->setText(QStringLiteral("Waiting for JilTV..."));
-            openWebUrl(QUrl(url));
-            pollTimer.start(interval * 1000);
-        },
-        [&, alive](const QString &error) {
-            if (alive)
-            {
-                fail(QStringLiteral("JilTV sign-in failed: %1").arg(error));
-            }
-        });
-
-    const auto accepted = dialog.exec() == QDialog::Accepted;
-    pollTimer.stop();
+    const bool accepted = showJiltvSignIn(nullptr, failure);
     if (!self)
     {
         return;

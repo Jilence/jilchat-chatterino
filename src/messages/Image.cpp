@@ -25,6 +25,7 @@
 #include <boost/functional/hash.hpp>
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QImageReader>
 #include <QNetworkAccessManager>
@@ -42,6 +43,9 @@
 
 const auto IMAGE_POOL_CLEANUP_INTERVAL = std::chrono::seconds(30);
 
+constexpr int MAX_LOAD_RETRIES = 6;
+constexpr int MAX_JILTV_WAITS = 40;
+constexpr int JILTV_WAIT_MS = 50;
 const auto IMAGE_POOL_IMAGE_LIFETIME = std::chrono::minutes(1);
 
 // once decoded frames use more than IMAGE_POOL_MAX_BYTES, the least recently
@@ -124,35 +128,47 @@ constexpr size_t MAX_LIVE_DECODERS = 32;
 // appears a few milliseconds later.
 constexpr int DECODE_PRIORITY_LOAD = 0;
 constexpr int DECODE_PRIORITY_PLAYBACK = 1;
+constexpr int DECODE_PRIORITY_SEVENTV = -1;
+
+constexpr qint64 IMAGE_REFRESH_MS = 33;
 
 std::atomic<QThreadPool *> decodePoolInstance{nullptr};
+std::atomic<QThreadPool *> jiltvDecodePoolInstance{nullptr};
 std::once_flag decodePoolOnce;
 
 void shutdownDecodePool()
 {
-    auto *pool = decodePoolInstance.exchange(nullptr);
-    if (pool != nullptr)
+    for (auto *instance : {&decodePoolInstance, &jiltvDecodePoolInstance})
     {
-        pool->clear();
-        pool->waitForDone();
-        delete pool;
+        auto *pool = instance->exchange(nullptr);
+        if (pool != nullptr)
+        {
+            pool->clear();
+            pool->waitForDone();
+            delete pool;
+        }
     }
 }
 
 /// All image decoding runs on this pool. Before, decoding ran in network
 /// callbacks on the global pool (up to idealThreadCount() at once), while
 /// other network callbacks and cache reads waited behind it.
-QThreadPool *decodePool()
+QThreadPool *decodePool(bool jiltv = false)
 {
     std::call_once(decodePoolOnce, [] {
-        auto *pool = new QThreadPool;
-        pool->setObjectName(QStringLiteral("ImageDecoder"));
-        pool->setMaxThreadCount(imageDecodeThreadCount());
-        pool->setExpiryTimeout(30'000);
-        decodePoolInstance.store(pool);
+        const auto makePool = [](const QString &name) {
+            auto *pool = new QThreadPool;
+            pool->setObjectName(name);
+            pool->setMaxThreadCount(imageDecodeThreadCount());
+            pool->setExpiryTimeout(30'000);
+            return pool;
+        };
+        decodePoolInstance.store(makePool(QStringLiteral("ImageDecoder")));
+        jiltvDecodePoolInstance.store(
+            makePool(QStringLiteral("JiltvImageDecoder")));
         qAddPostRoutine(shutdownDecodePool);
     });
-    return decodePoolInstance.load();
+    return jiltv ? jiltvDecodePoolInstance.load() : decodePoolInstance.load();
 }
 
 /// Queues a refresh of the chat views after images got their frames. Images
@@ -166,6 +182,7 @@ void requestImageRefresh(bool relayout)
 {
     static bool relayoutQueued = false;
     static bool repaintQueued = false;
+    static QElapsedTimer sinceRefresh;
 
     assertInGuiThread();
     if (relayout)
@@ -185,9 +202,11 @@ void requestImageRefresh(bool relayout)
         repaintQueued = true;
     }
 
-    QMetaObject::invokeMethod(
-        qApp,
-        [] {
+    const auto elapsed =
+        sinceRefresh.isValid() ? sinceRefresh.elapsed() : IMAGE_REFRESH_MS;
+    QTimer::singleShot(
+        std::max<qint64>(0, IMAGE_REFRESH_MS - elapsed), qApp, [] {
+            sinceRefresh.start();
             const bool relayout = std::exchange(relayoutQueued, false);
             const bool repaint = std::exchange(repaintQueued, false);
             auto *app = tryGetApp();
@@ -203,8 +222,7 @@ void requestImageRefresh(bool relayout)
             {
                 app->getWindows()->repaintVisibleChatWidgets();
             }
-        },
-        Qt::QueuedConnection);
+        });
 }
 
 }  // namespace
@@ -686,7 +704,7 @@ void runDecodeBatch(const std::weak_ptr<AnimationStream> &weak,
 void AnimationStream::requestMore()
 {
     assertInGuiThread();
-    auto *pool = decodePool();
+    auto *pool = decodePool(this->params.jiltv);
     if (pool == nullptr || isAppAboutToQuit())
     {
         return;
@@ -1134,6 +1152,22 @@ std::unique_ptr<Frames> openStreamedFrames(const QByteArray &data,
 /// Loads images: decodes their data on the decode pool and gives them their
 /// frames on the GUI thread
 struct ImageLoader {
+    static const std::shared_ptr<void> &jiltvLoadToken()
+    {
+        static const std::shared_ptr<void> token = std::make_shared<int>(0);
+        return token;
+    }
+
+    static bool jiltvLoading()
+    {
+        return jiltvLoadToken().use_count() > 1;
+    }
+
+    static bool isSeventvUrl(const Url &url)
+    {
+        return url.string.startsWith(u"https://cdn.7tv.app/");
+    }
+
     /// What decoding needs to know about an image, read on the GUI thread
     struct Request {
         std::weak_ptr<Image> image;
@@ -1142,6 +1176,8 @@ struct ImageLoader {
         bool useExpectedSizeForRead = false;
         std::optional<uint16_t> autoScale;
         bool jiltv = false;
+        bool seventv = false;
+        std::shared_ptr<void> jiltvPending;
         /// When the image was asked to load (diagnostics)
         std::chrono::steady_clock::time_point requested;
         /// When the data was handed to the decode pool (diagnostics)
@@ -1157,6 +1193,10 @@ struct ImageLoader {
             .useExpectedSizeForRead = image.useExpectedSizeForRead_,
             .autoScale = image.autoScale_,
             .jiltv = image.source_ == Image::Source::Jiltv,
+            .seventv = isSeventvUrl(image.url_),
+            .jiltvPending = image.source_ == Image::Source::Jiltv
+                                ? jiltvLoadToken()
+                                : nullptr,
             .requested = std::chrono::steady_clock::now(),
         };
     }
@@ -1164,17 +1204,19 @@ struct ImageLoader {
     /// Decodes `data` on the decode pool
     static void decodeAsync(Request request, QByteArray data)
     {
-        auto *pool = decodePool();
+        auto *pool = decodePool(request.jiltv);
         if (pool == nullptr || isAppAboutToQuit())
         {
             return;
         }
         request.queued = std::chrono::steady_clock::now();
+        const int priority =
+            request.seventv ? DECODE_PRIORITY_SEVENTV : DECODE_PRIORITY_LOAD;
         pool->start(
             [request = std::move(request), data = std::move(data)]() mutable {
                 decode(request, std::move(data));
             },
-            DECODE_PRIORITY_LOAD);
+            priority);
     }
 
     static void decode(const Request &request, QByteArray data)
@@ -1658,6 +1700,7 @@ void Image::load() const
     {
         Image *this2 = const_cast<Image *>(this);
         this2->shouldLoad_ = false;
+        this2->lastUsed_ = std::chrono::steady_clock::now();
         this2->actuallyLoad();
 #ifndef DISABLE_IMAGE_EXPIRATION_POOL
         ImageExpirationPool::instance().addImagePtr(this2->shared_from_this());
@@ -1739,8 +1782,48 @@ QSizeF Image::size() const
     return this->expectedSize_.toSizeF() * this->scale_;
 }
 
+void Image::retryLoad(const std::weak_ptr<Image> &weak)
+{
+    runInGuiThread([weak] {
+        auto image = weak.lock();
+        if (!image)
+        {
+            return;
+        }
+        if (image->loadRetries_ >= MAX_LOAD_RETRIES)
+        {
+            image->loadRetries_ = 0;
+            image->empty_ = true;
+            return;
+        }
+        const int delay = 250 << image->loadRetries_++;
+        QTimer::singleShot(delay, qApp, [weak] {
+            if (auto image = weak.lock())
+            {
+                image->actuallyLoad();
+            }
+        });
+    });
+}
+
 void Image::actuallyLoad()
 {
+    if (detail::ImageLoader::isSeventvUrl(this->url_) &&
+        detail::ImageLoader::jiltvLoading() &&
+        this->jiltvWaits_ < MAX_JILTV_WAITS)
+    {
+        ++this->jiltvWaits_;
+        QTimer::singleShot(JILTV_WAIT_MS, qApp,
+                           [weak = this->weak_from_this()] {
+                               if (auto image = weak.lock())
+                               {
+                                   image->actuallyLoad();
+                               }
+                           });
+        return;
+    }
+    this->jiltvWaits_ = 0;
+
     auto request = detail::ImageLoader::makeRequest(*this);
     auto weak = request.image;
 
@@ -1754,16 +1837,16 @@ void Image::actuallyLoad()
         // to the bounded decode pool, so it doesn't hold up other callbacks.
         detail::ImageLoader::decodeAsync(request, result.getData());
     };
-    auto onError = [weak](const auto &) {
-        auto shared = weak.lock();
-        if (!shared)
+    auto onError = [weak](const NetworkResult &result) {
+        if (!result.status())
         {
-            return false;
+            Image::retryLoad(weak);
+            return;
         }
-
-        shared->empty_ = true;
-
-        return true;
+        if (auto shared = weak.lock())
+        {
+            shared->empty_ = true;
+        }
     };
 
     if (this->url_.string.startsWith(u":/"))
@@ -1803,12 +1886,7 @@ void Image::actuallyLoad()
                     }
                     else if (result.retryable)
                     {
-                        runInGuiThread([weak = request.image] {
-                            if (auto image = weak.lock())
-                            {
-                                image->shouldLoad_ = true;
-                            }
-                        });
+                        Image::retryLoad(request.image);
                     }
                     else
                     {
@@ -1823,9 +1901,13 @@ void Image::actuallyLoad()
     }
     else
     {
-        NetworkRequest(this->url().string)
-            .concurrent()
-            .cache()
+        auto networkRequest =
+            NetworkRequest(this->url().string).concurrent().cache();
+        if (detail::ImageLoader::isSeventvUrl(this->url_))
+        {
+            networkRequest = std::move(networkRequest).lowPriority();
+        }
+        std::move(networkRequest)
             .onSuccess(std::move(onSuccess))
             .onError(std::move(onError))
             .execute();

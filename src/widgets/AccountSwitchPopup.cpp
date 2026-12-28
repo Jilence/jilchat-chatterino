@@ -12,6 +12,7 @@
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/KickAccountSwitchWidget.hpp"
 #include "widgets/helper/MicroNotebook.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QLayout>
 #include <QPainter>
@@ -88,6 +89,23 @@ void AccountSwitchPopup::themeChangedEvent()
     auto color = [](const QColor &c) {
         return c.name(QColor::HexArgb);
     };
+    if (modernstyle::enabled())
+    {
+        const auto c = modernstyle::colors(*t);
+        this->setStyleSheet(uR"(
+            QListView {
+                color: %1; background: transparent; border: none; outline: none;
+            }
+            QListView::item {
+                border-radius: 13px; min-height: 28px; padding: 0 12px;
+            }
+            QListView::item:hover { background: %2; }
+            QListView::item:selected { background: %3; color: %1; }
+            chatterino--AccountSwitchPopup { background: %4; }
+        )"_s.arg(color(c.text), color(c.surface), color(c.surfaceHover),
+                 color(c.inset)));
+        return;
+    }
     this->setStyleSheet(uR"(
         QListView {
             color: %1;
@@ -130,6 +148,11 @@ void AccountSwitchPopup::refresh()
 void AccountSwitchPopup::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
+    if (modernstyle::enabled())
+    {
+        painter.fillRect(this->rect(), modernstyle::colors(*getTheme()).inset);
+        return;
+    }
 
     painter.setPen(QColor("#999"));
     painter.drawRect(0, 0, this->width() - 1, this->height() - 1);

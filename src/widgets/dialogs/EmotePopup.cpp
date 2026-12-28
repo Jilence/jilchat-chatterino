@@ -27,12 +27,16 @@
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchUser.hpp"
+#include "providers/twitch/TwitchUsers.hpp"
+#include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/Helpers.hpp"
 #include "util/QStringHash.hpp"
 #include "widgets/helper/ChannelView.hpp"
+#include "widgets/helper/EmoteSectionBar.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
 
@@ -45,6 +49,7 @@
 #include <QTabWidget>
 
 #include <algorithm>
+#include <ranges>
 #include <utility>
 
 using namespace Qt::Literals;
@@ -53,6 +58,10 @@ namespace {
 
 using namespace chatterino;
 using namespace Qt::Literals;
+
+constexpr int LINES_PER_EMOTE_CHUNK = 4;
+constexpr qsizetype MAX_PRELOADED_EMOTES = 400;
+constexpr qreal EMOTE_ROW_PADDING = 26;
 
 bool emojiHasShortCode(const EmojiPtr &emoji, const QString &shortCode)
 {
@@ -147,24 +156,83 @@ auto makeEmoteMessageSorted(const std::vector<EmotePtr> &emotes,
     return builder.release();
 }
 
-auto makeEmoteMessage(std::vector<EmotePtr> emotes, const QString &emptyText)
-{
-    std::sort(emotes.begin(), emotes.end(), [](const auto &l, const auto &r) {
-        return compareEmoteStrings(l->name.string, r->name.string);
-    });
+struct EmoteRows {
+    qreal width = 0;
+    qreal spacing = 0;
+    qreal emoteScale = 1;
+    float imageScale = 1;
+};
 
-    return makeEmoteMessageSorted(emotes, emptyText);
-}
-
-auto makeEmoteMessage(const EmoteMap &map)
+std::vector<EmotePtr> sortedEmotes(const EmoteMap &map)
 {
-    std::vector<EmotePtr> vec;
-    vec.reserve(map.size());
+    std::vector<EmotePtr> emotes;
+    emotes.reserve(map.size());
     for (const auto &[_name, ptr] : map)
     {
-        vec.emplace_back(ptr);
+        emotes.emplace_back(ptr);
     }
-    return makeEmoteMessage(std::move(vec), "No emotes available");
+    std::ranges::sort(emotes, [](const auto &l, const auto &r) {
+        return compareEmoteStrings(l->name.string, r->name.string);
+    });
+    return emotes;
+}
+
+std::vector<std::vector<EmotePtr>> splitIntoChunks(
+    const std::vector<EmotePtr> &emotes, const EmoteRows &rows)
+{
+    std::vector<std::vector<EmotePtr>> chunks(1);
+    qreal x = 0;
+    int line = 0;
+    for (const auto &emote : emotes)
+    {
+        const auto width =
+            emote->images.getImageOrLoadedNoLoad(rows.imageScale)
+                ->size()
+                .width() *
+            rows.emoteScale;
+        if (x > 0 && x + width > rows.width)
+        {
+            x = 0;
+            if (++line == LINES_PER_EMOTE_CHUNK)
+            {
+                line = 0;
+                chunks.emplace_back();
+            }
+        }
+        chunks.back().push_back(emote);
+        x += width + rows.spacing;
+    }
+    return chunks;
+}
+
+EmoteRows makeEmoteRows(int popupWidth, float scale, float imageScale)
+{
+    const auto spacing = getApp()
+                             ->getFonts()
+                             ->getFontMetrics(FontStyle::ChatMedium, scale)
+                             .horizontalAdvance(' ');
+    return {
+        .width = popupWidth - EMOTE_ROW_PADDING * scale,
+        .spacing = getSettings()->removeSpacesBetweenEmotes
+                       ? 0.0
+                       : static_cast<qreal>(spacing),
+        .emoteScale = scale * getSettings()->emoteScale.getValue(),
+        .imageScale = imageScale,
+    };
+}
+
+void preloadEmotes(const std::shared_ptr<const EmoteMap> &emotes,
+                   float imageScale)
+{
+    if (!emotes)
+    {
+        return;
+    }
+    for (const auto &emote :
+         sortedEmotes(*emotes) | std::views::take(MAX_PRELOADED_EMOTES))
+    {
+        emote->images.getImageOrLoaded(imageScale);
+    }
 }
 
 auto makeEmojiMessage(const std::vector<EmojiPtr> &emojiMap,
@@ -225,22 +293,81 @@ auto makeInfoTextMessage(const QString &text)
     return builder.release();
 }
 
-void addEmotes(Channel &channel, auto &&emotes, const QString &title)
+void preloadJiltvEmotes(TwitchChannel *channel, float imageScale)
+{
+    auto &jiltv = Jiltv::instance();
+    if (channel != nullptr)
+    {
+        preloadEmotes(jiltv.channelEmotes(channel->roomId()), imageScale);
+        preloadEmotes(
+            jiltv.personalEmotes(
+                getApp()->getAccounts()->twitch.getCurrent()->getUserName(),
+                channel->getName()),
+            imageScale);
+    }
+    preloadEmotes(jiltv.globalEmotes(), imageScale);
+}
+
+void addEmotes(Channel &channel, const EmoteMap &emotes, const QString &title,
+               const EmoteRows &rows)
 {
     channel.addMessage(makeTitleMessage(title), MessageContext::Original);
-    channel.addMessage(makeEmoteMessage(std::forward<decltype(emotes)>(emotes)),
-                       MessageContext::Original);
+    for (const auto &chunk : splitIntoChunks(sortedEmotes(emotes), rows))
+    {
+        channel.addMessage(makeEmoteMessageSorted(chunk, "No emotes available"),
+                           MessageContext::Original);
+    }
+}
+
+ChannelPtr makeEmoteChannel()
+{
+    auto channel = std::make_shared<Channel>("", Channel::Type::None);
+    channel->growMessageLimit(1);
+    return channel;
+}
+
+void showEmoteChannel(ChannelView &view, const ChannelPtr &channel)
+{
+    view.setChannel(channel);
+    view.getScrollBar().scrollToTop();
+}
+
+void addSection(std::vector<EmoteSectionBar::Section> &sections,
+                const Channel &channel, const QString &title,
+                const EmoteMap &emotes,
+                std::shared_ptr<TwitchUser> owner = nullptr)
+{
+    if (emotes.empty())
+    {
+        return;
+    }
+    const bool hasOwner = owner && !owner->id.isEmpty();
+    sections.push_back({
+        .key = hasOwner ? owner->id : title,
+        .title = title,
+        .owner = hasOwner ? std::move(owner) : nullptr,
+        .image =
+            hasOwner
+                ? nullptr
+                : sortedEmotes(emotes).front()->images.getImageOrLoadedNoLoad(
+                      1),
+        .firstMessage = channel.countMessages(),
+    });
 }
 
 void addTwitchEmoteSets(const std::shared_ptr<const EmoteMap> &local,
                         const std::shared_ptr<const TwitchEmoteSetMap> &sets,
                         Channel &globalChannel, Channel &subChannel,
                         const QString &currentChannelID,
-                        const QString &channelName)
+                        const QString &channelName, const EmoteRows &rows,
+                        const EmoteRows &subRows,
+                        std::vector<EmoteSectionBar::Section> &sections)
 {
     if (!local->empty())
     {
-        addEmotes(subChannel, *local, channelName % u" (Follower)");
+        addSection(sections, subChannel, channelName, *local,
+                   getApp()->getTwitchUsers()->resolveID({currentChannelID}));
+        addEmotes(subChannel, *local, channelName % u" (Follower)", subRows);
     }
 
     std::vector<
@@ -251,7 +378,9 @@ void addTwitchEmoteSets(const std::shared_ptr<const EmoteMap> &local,
     {
         if (set.owner->id == currentChannelID)
         {
-            addEmotes(subChannel, set.emotes, set.title());
+            addSection(sections, subChannel, set.title(), set.emotes,
+                       set.owner);
+            addEmotes(subChannel, set.emotes, set.title(), subRows);
         }
         else
         {
@@ -265,8 +394,16 @@ void addTwitchEmoteSets(const std::shared_ptr<const EmoteMap> &local,
 
     for (const auto &[title, set] : sortedSets)
     {
-        addEmotes(set.get().isSubLike ? subChannel : globalChannel,
-                  set.get().emotes, title);
+        if (set.get().isSubLike)
+        {
+            addSection(sections, subChannel, title, set.get().emotes,
+                       set.get().owner);
+            addEmotes(subChannel, set.get().emotes, title, subRows);
+        }
+        else
+        {
+            addEmotes(globalChannel, set.get().emotes, title, rows);
+        }
     }
 }
 
@@ -575,12 +712,33 @@ EmotePopup::EmotePopup(QWidget *parent)
     layout->setContentsMargins(0, 0, 0, 0);
 
     this->favouritesView_ = makeView("Favourite");
-    this->subEmotesView_ = makeView("Subs");
+    this->subEmotesView_ = makeView("", false);
+    this->subPage_ = new QWidget;
+    this->sectionBar_ = new EmoteSectionBar;
+    this->sectionBar_->hide();
+    auto *subLayout = new QHBoxLayout(this->subPage_);
+    subLayout->setContentsMargins(0, 0, 0, 0);
+    subLayout->setSpacing(0);
+    subLayout->addWidget(this->sectionBar_);
+    subLayout->addWidget(this->subEmotesView_, 1);
+    this->notebook_->addPage(this->subPage_, "Subs");
+    this->sectionBar_->onSelected = [this](size_t message) {
+        auto &scrollBar = this->subEmotesView_->getScrollBar();
+        scrollBar.setDesiredValue(scrollBar.getMinimum() +
+                                  static_cast<qreal>(message));
+    };
+    this->signalHolder_.managedConnect(
+        this->subEmotesView_->getScrollBar().getCurrentValueChanged(), [this] {
+            const auto value =
+                this->subEmotesView_->getScrollBar().getRelativeCurrentValue();
+            this->sectionBar_->setCurrentMessage(
+                static_cast<size_t>(std::max(0.0, value + 0.001)));
+        });
     this->channelEmotesView_ = makeView("Channel");
     this->globalEmotesView_ = makeView("Global");
     this->viewEmojis_ = makeView("Emojis");
 
-    this->notebook_->select(this->subEmotesView_);
+    this->notebook_->select(this->subPage_);
 
     loadEmojis(*this->viewEmojis_,
                getApp()->getEmotes()->getEmojis()->getEmojis());
@@ -602,6 +760,20 @@ EmotePopup::EmotePopup(QWidget *parent)
             }
             this->reloadEmotes();
         });
+
+    this->resizeTimer_.setSingleShot(true);
+    this->resizeTimer_.setInterval(100);
+    QObject::connect(&this->resizeTimer_, &QTimer::timeout, this, [this] {
+        if (this->width() == this->builtWidth_)
+        {
+            return;
+        }
+        this->reloadEmotes();
+        if (!this->search_->text().isEmpty())
+        {
+            this->filterEmotes(this->search_->text());
+        }
+    });
 
     this->themeChangedEvent();
 }
@@ -666,8 +838,10 @@ void EmotePopup::addShortcuts()
                  return "scrollPage hotkey called without arguments!";
              }
              auto direction = arguments.at(0);
-             auto *channelView = dynamic_cast<ChannelView *>(
-                 this->notebook_->getSelectedPage());
+             auto *page = this->notebook_->getSelectedPage();
+             auto *channelView = page == this->subPage_
+                                     ? this->subEmotesView_
+                                     : dynamic_cast<ChannelView *>(page);
 
              auto &scrollbar = channelView->getScrollBar();
              if (direction == "up")
@@ -699,6 +873,31 @@ void EmotePopup::addShortcuts()
         HotkeyCategory::PopupWindow, actions, this);
 }
 
+void EmotePopup::preload(const ChannelPtr &channel, float imageScale)
+{
+    auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get());
+    preloadJiltvEmotes(twitchChannel, imageScale);
+    if (twitchChannel == nullptr)
+    {
+        return;
+    }
+
+    const auto login =
+        getApp()->getAccounts()->twitch.getCurrent()->getUserName();
+    const auto name = twitchChannel->getName();
+    if (Jiltv::instance().personalEmotes(login, name))
+    {
+        return;
+    }
+    Jiltv::instance().loadPersonalEmotes(
+        login,
+        [login, name, imageScale] {
+            preloadEmotes(Jiltv::instance().personalEmotes(login, name),
+                          imageScale);
+        },
+        name);
+}
+
 void EmotePopup::loadChannel(ChannelPtr channel)
 {
     BenchmarkGuard guard("loadChannel");
@@ -709,12 +908,6 @@ void EmotePopup::loadChannel(ChannelPtr channel)
 
     this->setWindowTitle("Emotes in #" + this->channel_->getName());
 
-    this->globalEmotesView_->setChannel(
-        std::make_shared<Channel>("", Channel::Type::None));
-    this->subEmotesView_->setChannel(
-        std::make_shared<Channel>("", Channel::Type::None));
-    this->channelEmotesView_->setChannel(
-        std::make_shared<Channel>("", Channel::Type::None));
     this->searchView_->setChannel(
         std::make_shared<Channel>("", Channel::Type::None));
     this->favouritesView_->setChannel(
@@ -887,13 +1080,24 @@ void EmotePopup::updateFavouriteEmotesAndEmojis()
 
 void EmotePopup::reloadEmotes()
 {
-    auto subChannel = this->subEmotesView_->underlyingChannel();
-    auto globalChannel = this->globalEmotesView_->underlyingChannel();
-    auto channelChannel = this->channelEmotesView_->underlyingChannel();
+    const float imageScale =
+        this->scale() * static_cast<float>(this->devicePixelRatio());
+    const auto rows = makeEmoteRows(this->width(), this->scale(), imageScale);
+    const auto subRows = makeEmoteRows(
+        this->width() - EmoteSectionBar::widthForScale(this->scale()),
+        this->scale(), imageScale);
+    std::vector<EmoteSectionBar::Section> sections;
+    this->builtWidth_ = this->width();
+    const auto subChannel = makeEmoteChannel();
+    const auto globalChannel = makeEmoteChannel();
+    const auto channelChannel = makeEmoteChannel();
 
-    subChannel->clearMessages();
-    globalChannel->clearMessages();
-    channelChannel->clearMessages();
+    const auto jiltvGlobal = Jiltv::instance().globalEmotes();
+    preloadJiltvEmotes(this->twitchChannel_, imageScale);
+    if (jiltvGlobal)
+    {
+        addEmotes(*globalChannel, *jiltvGlobal, "JilTV", rows);
+    }
 
     if (this->twitchChannel_)
     {
@@ -901,28 +1105,28 @@ void EmotePopup::reloadEmotes()
             twitchChannel_->localTwitchEmotes(),
             *getApp()->getAccounts()->twitch.getCurrent()->accessEmoteSets(),
             *globalChannel, *subChannel, twitchChannel_->roomId(),
-            twitchChannel_->getName());
+            twitchChannel_->getName(), rows, subRows, sections);
 
         // channel, JilTV first
         if (auto jiltv =
                 Jiltv::instance().channelEmotes(this->twitchChannel_->roomId()))
         {
-            addEmotes(*channelChannel, *jiltv, "JilTV");
+            addEmotes(*channelChannel, *jiltv, "JilTV", rows);
         }
         if (getSettings()->enableBTTVChannelEmotes)
         {
             addEmotes(*channelChannel, *this->twitchChannel_->bttvEmotes(),
-                      "BetterTTV");
+                      "BetterTTV", rows);
         }
         if (getSettings()->enableFFZChannelEmotes)
         {
             addEmotes(*channelChannel, *this->twitchChannel_->ffzEmotes(),
-                      "FrankerFaceZ");
+                      "FrankerFaceZ", rows);
         }
         if (getSettings()->enableSevenTVChannelEmotes)
         {
             addEmotes(*channelChannel, *this->twitchChannel_->seventvEmotes(),
-                      "7TV");
+                      "7TV", rows);
         }
 
         // (the preset assigned to this channel, if there is one)
@@ -930,29 +1134,35 @@ void EmotePopup::reloadEmotes()
                 getApp()->getAccounts()->twitch.getCurrent()->getUserName(),
                 this->twitchChannel_->getName()))
         {
-            addEmotes(*subChannel, *jiltvPersonal, "JilTV (Personal)");
+            addSection(sections, *subChannel, "JilTV (Personal)",
+                       *jiltvPersonal);
+            addEmotes(*subChannel, *jiltvPersonal, "JilTV (Personal)", subRows);
         }
         for (const auto &map :
              getApp()->getSeventvPersonalEmotes()->getEmoteSetsForTwitchUser(
                  getApp()->getAccounts()->twitch.getCurrent()->getUserId()))
         {
-            addEmotes(*subChannel, *map, "7TV (Personal)");
+            addSection(sections, *subChannel, "7TV (Personal)", *map);
+            addEmotes(*subChannel, *map, "7TV (Personal)", subRows);
         }
         if (auto bttvPersonal = BttvPersonalEmotes::instance().getEmotes(
                 getApp()->getAccounts()->twitch.getCurrent()->getUserId()))
         {
-            addEmotes(*subChannel, *bttvPersonal, "BetterTTV (Personal)");
+            addSection(sections, *subChannel, "BetterTTV (Personal)",
+                       *bttvPersonal);
+            addEmotes(*subChannel, *bttvPersonal, "BetterTTV (Personal)",
+                      subRows);
         }
     }
     if (this->kickChannel_)
     {
         addEmotes(*globalChannel,
-                  *getApp()->getKickChatServer()->globalEmotes(), "Kick");
+                  *getApp()->getKickChatServer()->globalEmotes(), "Kick", rows);
 
         if (Settings::instance().enableSevenTVChannelEmotes)
         {
             addEmotes(*channelChannel, *this->kickChannel_->seventvEmotes(),
-                      "7TV");
+                      "7TV", rows);
         }
 
         const auto personalEmotes =
@@ -960,28 +1170,25 @@ void EmotePopup::reloadEmotes()
                 getApp()->getAccounts()->kick.current()->userID());
         for (const auto &map : personalEmotes)
         {
-            addEmotes(*subChannel, *map, "7TV (Personal)");
+            addSection(sections, *subChannel, "7TV (Personal)", *map);
+            addEmotes(*subChannel, *map, "7TV (Personal)", subRows);
         }
     }
     // global
     if (getSettings()->enableBTTVGlobalEmotes)
     {
         addEmotes(*globalChannel, *getApp()->getBttvEmotes()->emotes(),
-                  "BetterTTV");
+                  "BetterTTV", rows);
     }
     if (getSettings()->enableFFZGlobalEmotes)
     {
         addEmotes(*globalChannel, *getApp()->getFfzEmotes()->emotes(),
-                  "FrankerFaceZ");
+                  "FrankerFaceZ", rows);
     }
     if (getSettings()->enableSevenTVGlobalEmotes)
     {
         addEmotes(*globalChannel, *getApp()->getSeventvEmotes()->globalEmotes(),
-                  "7TV");
-    }
-    if (auto jiltv = Jiltv::instance().globalEmotes())
-    {
-        addEmotes(*globalChannel, *jiltv, "JilTV");
+                  "7TV", rows);
     }
 
     this->favouriteEmotes_.clear();
@@ -1020,6 +1227,12 @@ void EmotePopup::reloadEmotes()
                                      MessageColor::System);
         subChannel->addMessage(builder.release(), MessageContext::Original);
     }
+
+    this->sectionBar_->setSections(std::move(sections));
+    this->sectionBar_->setVisible(!this->sectionBar_->isEmpty());
+    showEmoteChannel(*this->subEmotesView_, subChannel);
+    showEmoteChannel(*this->globalEmotesView_, globalChannel);
+    showEmoteChannel(*this->channelEmotesView_, channelChannel);
 }
 
 bool EmotePopup::eventFilter(QObject *object, QEvent *event)
@@ -1041,6 +1254,9 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
                                     const QString &searchWord,
                                     const QStringList &tags)
 {
+    const float imageScale =
+        this->scale() * static_cast<float>(this->devicePixelRatio());
+    const auto rows = makeEmoteRows(this->width(), this->scale(), imageScale);
     if (this->twitchChannel_)
     {
         auto local = filterEmoteMap(searchWord, tags,
@@ -1048,7 +1264,7 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         if (!local.empty())
         {
             addEmotes(*searchChannel, local,
-                      this->twitchChannel_->getName() % u" (Follower)");
+                      this->twitchChannel_->getName() % u" (Follower)", rows);
         }
 
         for (const auto &[_id, set] :
@@ -1057,7 +1273,8 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
             auto filtered = filterEmoteMap(searchWord, tags, set.emotes);
             if (!filtered.empty())
             {
-                addEmotes(*searchChannel, std::move(filtered), set.title());
+                addEmotes(*searchChannel, std::move(filtered), set.title(),
+                          rows);
             }
         }
     }
@@ -1067,7 +1284,7 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
             searchWord, tags, *getApp()->getKickChatServer()->globalEmotes());
         if (!globalEmotes.empty())
         {
-            addEmotes(*searchChannel, std::move(globalEmotes), "Kick");
+            addEmotes(*searchChannel, std::move(globalEmotes), "Kick", rows);
         }
     }
 
@@ -1080,22 +1297,24 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
 
     if (!bttvGlobalEmotes.empty())
     {
-        addEmotes(*searchChannel, bttvGlobalEmotes, "BetterTTV (Global)");
+        addEmotes(*searchChannel, bttvGlobalEmotes, "BetterTTV (Global)", rows);
     }
     if (!ffzGlobalEmotes.empty())
     {
-        addEmotes(*searchChannel, ffzGlobalEmotes, "FrankerFaceZ (Global)");
+        addEmotes(*searchChannel, ffzGlobalEmotes, "FrankerFaceZ (Global)",
+                  rows);
     }
     if (!seventvGlobalEmotes.empty())
     {
-        addEmotes(*searchChannel, seventvGlobalEmotes, "7TV (Global)");
+        addEmotes(*searchChannel, seventvGlobalEmotes, "7TV (Global)", rows);
     }
     if (auto jiltv = Jiltv::instance().globalEmotes())
     {
         auto jiltvGlobalEmotes = filterEmoteMap(searchWord, tags, *jiltv);
         if (!jiltvGlobalEmotes.empty())
         {
-            addEmotes(*searchChannel, jiltvGlobalEmotes, "JilTV (Global)");
+            addEmotes(*searchChannel, jiltvGlobalEmotes, "JilTV (Global)",
+                      rows);
         }
     }
 
@@ -1106,7 +1325,8 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
 
         if (!seventvChannelEmotes.empty())
         {
-            addEmotes(*searchChannel, seventvChannelEmotes, "7TV (Channel)");
+            addEmotes(*searchChannel, seventvChannelEmotes, "7TV (Channel)",
+                      rows);
         }
 
         const auto personalEmotes =
@@ -1118,7 +1338,7 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
             if (!seventvPersonalEmotes.empty())
             {
                 addEmotes(*searchChannel, seventvPersonalEmotes,
-                          "SevenTV (Personal)");
+                          "SevenTV (Personal)", rows);
             }
         }
     }
@@ -1134,7 +1354,8 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         auto jiltvChannelEmotes = filterEmoteMap(searchWord, tags, *jiltv);
         if (!jiltvChannelEmotes.empty())
         {
-            addEmotes(*searchChannel, jiltvChannelEmotes, "JilTV (Channel)");
+            addEmotes(*searchChannel, jiltvChannelEmotes, "JilTV (Channel)",
+                      rows);
         }
     }
 
@@ -1147,15 +1368,17 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
 
     if (!bttvChannelEmotes.empty())
     {
-        addEmotes(*searchChannel, bttvChannelEmotes, "BetterTTV (Channel)");
+        addEmotes(*searchChannel, bttvChannelEmotes, "BetterTTV (Channel)",
+                  rows);
     }
     if (!ffzChannelEmotes.empty())
     {
-        addEmotes(*searchChannel, ffzChannelEmotes, "FrankerFaceZ (Channel)");
+        addEmotes(*searchChannel, ffzChannelEmotes, "FrankerFaceZ (Channel)",
+                  rows);
     }
     if (!seventvChannelEmotes.empty())
     {
-        addEmotes(*searchChannel, seventvChannelEmotes, "7TV (Channel)");
+        addEmotes(*searchChannel, seventvChannelEmotes, "7TV (Channel)", rows);
     }
 
     if (auto jiltvPersonal = Jiltv::instance().personalEmotes(
@@ -1166,7 +1389,8 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
             filterEmoteMap(searchWord, tags, *jiltvPersonal);
         if (!jiltvPersonalEmotes.empty())
         {
-            addEmotes(*searchChannel, jiltvPersonalEmotes, "JilTV (Personal)");
+            addEmotes(*searchChannel, jiltvPersonalEmotes, "JilTV (Personal)",
+                      rows);
         }
     }
     for (const auto &map :
@@ -1177,7 +1401,7 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         if (!seventvPersonalEmotes.empty())
         {
             addEmotes(*searchChannel, seventvPersonalEmotes,
-                      "SevenTV (Personal)");
+                      "SevenTV (Personal)", rows);
         }
     }
     if (auto bttvPersonal = BttvPersonalEmotes::instance().getEmotes(
@@ -1188,7 +1412,7 @@ void EmotePopup::filterTwitchEmotes(std::shared_ptr<Channel> searchChannel,
         if (!bttvPersonalEmotes.empty())
         {
             addEmotes(*searchChannel, bttvPersonalEmotes,
-                      "BetterTTV (Personal)");
+                      "BetterTTV (Personal)", rows);
         }
     }
 }
@@ -1202,8 +1426,7 @@ void EmotePopup::filterEmotes(const QString &searchText)
 
         return;
     }
-    auto searchChannel = this->searchView_->underlyingChannel();
-    searchChannel->clearMessages();
+    const auto searchChannel = makeEmoteChannel();
 
     auto [searchWord, tags] = getSearchWordAndTags(searchText);
 
@@ -1234,6 +1457,7 @@ void EmotePopup::filterEmotes(const QString &searchText)
         loadEmojis(*searchChannel, filteredEmojis, "Emojis");
     }
 
+    showEmoteChannel(*this->searchView_, searchChannel);
     this->notebook_->hide();
     this->searchView_->show();
 }
@@ -1341,6 +1565,10 @@ void EmotePopup::resizeEvent(QResizeEvent *event)
 {
     this->saveBounds();
     BasePopup::resizeEvent(event);
+    if (this->channel_ && event->size().width() != event->oldSize().width())
+    {
+        this->resizeTimer_.start();
+    }
 }
 
 void EmotePopup::moveEvent(QMoveEvent *event)

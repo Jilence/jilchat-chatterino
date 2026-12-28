@@ -26,6 +26,8 @@ public:
     QSize sizeHint(const QRect &rect) const override;
 
 private:
+    void paintModern(QPainter *painter, const QRect &rect) const;
+
     SplitContainer *container_{};
     Split *split_{};
 };

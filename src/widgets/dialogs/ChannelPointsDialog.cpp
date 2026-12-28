@@ -1,5 +1,7 @@
 #include "widgets/dialogs/ChannelPointsDialog.hpp"
 
+#include "widgets/helper/ModernStyle.hpp"
+
 #if MOLTORINO_ENABLE_CHANNEL_POINT_REWARDS
 
 #    include "Application.hpp"
@@ -148,6 +150,10 @@ QVector<T *> directChildWidgets(QWidget *parent)
 
 int scaledSeparatorHeight(float scale)
 {
+    if (modernstyle::enabled())
+    {
+        return 0;
+    }
     return std::max(1, int(HEADER_SEPARATOR_HEIGHT * scale));
 }
 
@@ -1199,7 +1205,7 @@ void ChannelPointsDialog::refreshStyle()
     const auto rawScale = this->scale();
     const auto effectiveScale = contentScale(rawScale);
     const auto headerScale = readableFontScale(rawScale * 1.30F);
-    const int radius = std::max(1, int(2 * rawScale));
+    const int radius = modernstyle::controlRadius(rawScale);
     const int inputPaddingX = std::max(4, int(5 * effectiveScale));
     const int inputMinHeight = std::max(14, int(20 * effectiveScale));
     this->headerTitleLabel_->setFont(
@@ -1336,7 +1342,7 @@ void ChannelPointsDialog::refreshStyle()
             border-color: %3;
         }
         QPushButton#ChannelPointsModifierButton:checked {
-            background: #3b2664;
+            background: %12;
             border-color: %11;
         }
     )")
@@ -1344,7 +1350,10 @@ void ChannelPointsDialog::refreshStyle()
                             .arg(radius)
                             .arg(inputPaddingX)
                             .arg(inputMinHeight)
-                            .arg(hoverBg, focusedBorder));
+                            .arg(hoverBg, focusedBorder,
+                                 modernstyle::enabled()
+                                     ? modernstyle::colors(*theme).thumb.name()
+                                     : QStringLiteral("#3b2664")));
 }
 
 void ChannelPointsDialog::reloadRewards(bool force)

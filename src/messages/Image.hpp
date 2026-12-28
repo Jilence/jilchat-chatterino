@@ -179,6 +179,7 @@ private:
 
     void setPixmap(const QPixmap &pixmap);
     void actuallyLoad();
+    static void retryLoad(const std::weak_ptr<Image> &weak);
     void expireFrames();
 
     const Url url_{};
@@ -194,6 +195,8 @@ private:
     std::atomic_bool empty_{false};
 
     bool shouldLoad_{false};
+    int loadRetries_ = 0;
+    int jiltvWaits_ = 0;
 
     /// Size this image should take when loaded (in both dimensions).
     ///

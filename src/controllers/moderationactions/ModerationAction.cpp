@@ -5,6 +5,7 @@
 #include "messages/Image.hpp"
 #include "singletons/Resources.hpp"
 #include "singletons/Theme.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QRegularExpression>
 #include <QUrl>
@@ -135,24 +136,25 @@ const std::optional<ImagePtr> &ModerationAction::getImage() const
     }
     else if (this->type_ == Type::Ban)
     {
-        this->image_ = Image::fromResourcePixmap(getResources().buttons.ban);
+        this->image_ = Image::fromResourcePixmap(
+            modernstyle::resource(getResources().buttons.ban, "ban"));
     }
     else if (this->type_ == Type::Delete)
     {
-        this->image_ =
-            Image::fromResourcePixmap(getResources().buttons.trashCan);
+        this->image_ = Image::fromResourcePixmap(
+            modernstyle::resource(getResources().buttons.trashCan, "trashCan"));
     }
     else if (this->type_ == Type::Pin)
     {
         if (getTheme()->isLightTheme())
         {
-            this->image_ = Image::fromResourcePixmap(
-                getResources().buttons.pinModActionLight);
+            this->image_ = Image::fromResourcePixmap(modernstyle::resource(
+                getResources().buttons.pinModActionLight, "pinModAction"));
         }
         else
         {
-            this->image_ = Image::fromResourcePixmap(
-                getResources().buttons.pinModActionDark);
+            this->image_ = Image::fromResourcePixmap(modernstyle::resource(
+                getResources().buttons.pinModActionDark, "pinModAction"));
         }
     }
 

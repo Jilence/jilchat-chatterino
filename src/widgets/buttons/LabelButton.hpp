@@ -27,6 +27,8 @@ public:
 
     void enableRichText();
 
+    void setFilled(bool filled);
+
 protected:
     void changeEvent(QEvent *event) override;
     void paintContent(QPainter &painter) override;
@@ -41,6 +43,7 @@ private:
     QHBoxLayout layout_;
     QLabel label_;
     QSize padding_;
+    bool filled_ = false;
     /// Original text (with "&") so text() returns the raw string for mnemonic parsing.
     QString text_;
 };

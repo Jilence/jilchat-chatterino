@@ -53,6 +53,7 @@
 #include "widgets/helper/AutoModReviewBar.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/CommonTexts.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/Label.hpp"
 #include "widgets/splits/PlayerView.hpp"
 #include "widgets/splits/Split.hpp"
@@ -1224,6 +1225,12 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     auto *kickChannel = dynamic_cast<KickChannel *>(selected.get());
     auto *youtubeChannel = dynamic_cast<YouTubeChannel *>(selected.get());
 
+    if (modernstyle::enabled())
+    {
+        menu->addAction("Add split", this->split_, [this] {
+            this->split_->addSibling();
+        });
+    }
     menu->addAction(
         "Change channel",
         h->getDisplaySequence(HotkeyCategory::Split, "changeChannel"),
@@ -2340,7 +2347,8 @@ std::unique_ptr<QMenu> SplitHeader::createSharedChatMenu()
 
 void SplitHeader::setAddButtonVisible(bool value)
 {
-    this->addButton_->setVisible(value);
+    this->addButtonWanted_ = value;
+    this->addButton_->setVisible(value && !modernstyle::enabled());
 }
 
 void SplitHeader::toggleFollow()
@@ -2621,6 +2629,11 @@ void SplitHeader::updateChannelText()
         // and in the streamer's Twitch color instead of the gray
         nameColor = channelNameColor(*twitchChannel);
     }
+    if (modernstyle::enabled() && !nameColor.isValid() &&
+        title.contains(selectedChannel->getLocalizedName()))
+    {
+        nameColor = this->theme->splits.header.text;
+    }
     this->titleLabel_->setNameStart(indirectChannel.getType() ==
                                             Channel::Type::TwitchWatching
                                         ? QStringLiteral("watching: ").size()
@@ -2865,7 +2878,19 @@ void SplitHeader::themeChangedEvent()
     {
         palette.setColor(QPalette::WindowText, this->theme->splits.header.text);
     }
+    if (modernstyle::enabled())
+    {
+        palette.setColor(
+            QPalette::WindowText,
+            modernstyle::mix(this->theme->splits.header.text,
+                             this->theme->splits.header.background,
+                             this->split_->hasFocus() ? 0.25 : 0.45));
+    }
     this->titleLabel_->setPalette(palette);
+    this->setAddButtonVisible(this->addButtonWanted_);
+    QTimer::singleShot(0, this, [this] {
+        this->updateChannelText();
+    });
 
     if (polished)
     {

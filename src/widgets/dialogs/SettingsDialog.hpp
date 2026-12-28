@@ -54,6 +54,7 @@ protected:
     void showEvent(QShowEvent *) override;
 
 private:
+    static void recreate();
     void refresh();
 
     void initUi();
@@ -77,6 +78,7 @@ private:
         QWidget *tabContainerContainer{};
         QVBoxLayout *tabContainer{};
         QStackedLayout *pageStack{};
+        QLabel *pageTitle{};
         QPushButton *okButton{};
         QPushButton *cancelButton{};
         QLineEdit *search{};

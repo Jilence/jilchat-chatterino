@@ -2783,7 +2783,7 @@ void Split::popup()
         // don't play it twice
         this->playerView_->player().pause();
         // the usual size is made for chats
-        window.resize(this->width(), this->height() + int(NOTEBOOK_TAB_HEIGHT *
+        window.resize(this->width(), this->height() + int(notebookTabHeight() *
                                                           window.scale()));
     }
     split->setChannel(this->getIndirectChannel());

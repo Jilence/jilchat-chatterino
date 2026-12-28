@@ -9,6 +9,7 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
 #include "util/PostToThread.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QCheckBox>
 #include <QCursor>
@@ -529,7 +530,7 @@ void RewardQueueDialog::refreshStyle()
             ? theme->splits.input.background.darker(104).name()
             : theme->splits.input.background.lighter(108).name();
     const auto focusedBorder = theme->splits.header.focusedBorder.name();
-    const int radius = std::max(1, int(2 * scale));
+    const int radius = modernstyle::controlRadius(scale);
     const int padding = std::max(2, int(4 * scale));
 
     this->setStyleSheet(

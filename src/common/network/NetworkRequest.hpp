@@ -66,6 +66,8 @@ public:
         const std::vector<std::pair<QByteArray, QByteArray>> &headers) &&;
     NetworkRequest timeout(int ms) &&;
     NetworkRequest concurrent() &&;
+    NetworkRequest highPriority() &&;
+    NetworkRequest lowPriority() &&;
     NetworkRequest multiPart(QHttpMultiPart *payload) &&;
 
     NetworkRequest followRedirects(bool on) &&;

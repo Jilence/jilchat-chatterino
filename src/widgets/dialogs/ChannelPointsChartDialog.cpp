@@ -1,4 +1,5 @@
 #include "providers/moltorino/MoltorinoFeatureFlags.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #if MOLTORINO_ENABLE_CHANNEL_POINT_REWARDS
 
@@ -41,6 +42,10 @@ float readableFontScale(float scale)
 
 int scaledSeparatorHeight(float scale)
 {
+    if (modernstyle::enabled())
+    {
+        return 0;
+    }
     return std::max(1, int(HEADER_SEPARATOR_HEIGHT * scale));
 }
 

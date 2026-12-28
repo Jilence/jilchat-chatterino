@@ -20,6 +20,7 @@
 #include "singletons/WindowManager.hpp"
 #include "util/DebugCount.hpp"
 #include "util/OwnBadgeLayout.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QApplication>
 #include <QDebug>
@@ -606,9 +607,13 @@ void MessageLayout::paintBufferContent(QPainter &painter, QSize pixels,
     {
         // Themes can make highlights stronger or fainter. Keeps a see-through
         // background see-through, so a wallpaper still shows behind it.
-        backgroundColor =
-            blendThemeHighlight(backgroundColor, highlights.front(),
-                                ctx.highlightOpacityAdjustment);
+        auto highlight = highlights.front();
+        if (modernstyle::enabled())
+        {
+            highlight.setAlphaF(highlight.alphaF() * 0.45F);
+        }
+        backgroundColor = blendThemeHighlight(backgroundColor, highlight,
+                                              ctx.highlightOpacityAdjustment);
     }
     else if (replacement)
     {
@@ -669,7 +674,22 @@ void MessageLayout::paintBufferContent(QPainter &painter, QSize pixels,
             accent);
     }
 
-    if (prefs.multipleHighlightBands && highlights.size() > 1)
+    if (modernstyle::enabled() && !highlights.empty())
+    {
+        const auto width = std::max(2.0, 3.0 * this->scale_);
+        const auto count = prefs.multipleHighlightBands
+                               ? std::min<size_t>(highlights.size(), 3)
+                               : 1;
+        for (size_t i = 0; i < count; ++i)
+        {
+            auto color = highlights[i];
+            color.setAlpha(255);
+            painter.fillRect(QRectF(static_cast<qreal>(i) * width, 0, width,
+                                    this->container_->getHeight()),
+                             color);
+        }
+    }
+    else if (prefs.multipleHighlightBands && highlights.size() > 1)
     {
         // The other highlights as full-color bands at the left edge.
         constexpr qreal bandWidth = 3;

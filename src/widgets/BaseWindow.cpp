@@ -15,6 +15,7 @@
 #include "widgets/buttons/LabelButton.hpp"
 #include "widgets/buttons/TitlebarButton.hpp"
 #include "widgets/buttons/TitlebarButtons.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/Label.hpp"
 #include "widgets/Window.hpp"
@@ -275,6 +276,12 @@ BaseWindow::BaseWindow(FlagsEnum<Flags> _flags, QWidget *parent)
             qCWarning(chatterinoWidget) << "Resources not loaded";
         }
         QString stylesheet = QString::fromUtf8(styleFile.readAll());
+        if (modernstyle::enabled())
+        {
+            const auto colors = modernstyle::colors(this->theme->accent);
+            stylesheet += modernstyle::styleSheet(colors) +
+                          modernstyle::settingsStyleSheet(colors);
+        }
         this->setStyleSheet(stylesheet);
         this->overrideBackgroundColor_ = QColor("#111111");
     }
@@ -536,6 +543,13 @@ void BaseWindow::themeChangedEvent()
     {
         QPalette palette;
         palette.setColor(QPalette::Window, QColor(80, 80, 80, 255));
+        if (modernstyle::enabled())
+        {
+            palette.setColor(QPalette::Window,
+                             this->flags_.has(UseSettingsStylesheet)
+                                 ? QColor("#111111")
+                                 : this->theme->window.background);
+        }
         palette.setColor(QPalette::WindowText, this->theme->window.text);
         this->setPalette(palette);
 
@@ -815,6 +829,10 @@ void BaseWindow::closeEvent(QCloseEvent *)
 
 void BaseWindow::showEvent(QShowEvent *event)
 {
+    if (this->frameless_ || this->flags_.has(DontFocus))
+    {
+        modernstyle::roundWindow(this);
+    }
     if (!event->spontaneous() && !this->flags_.has(DontFocus))
     {
         // Main windows remember their position, so only others glide

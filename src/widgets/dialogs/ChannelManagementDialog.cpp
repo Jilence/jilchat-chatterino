@@ -9,6 +9,7 @@
 #include "widgets/dialogs/PopupControlMetrics.hpp"
 #include "widgets/helper/ChannelCategoryPicker.hpp"
 #include "widgets/helper/Line.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/layout/FlowLayout.hpp"
 #include "widgets/splits/SplitHeader.hpp"
 
@@ -94,6 +95,10 @@ float contentScale(float scale)
 
 int scaledSeparatorHeight(float scale)
 {
+    if (modernstyle::enabled())
+    {
+        return 0;
+    }
     return std::max(1, int(HEADER_SEPARATOR_HEIGHT * scale));
 }
 
@@ -1456,8 +1461,10 @@ void ChannelManagementDialog::refreshStyle()
     const auto rawScale = this->scale();
     const auto effectiveScale = contentScale(rawScale);
 
-    const auto radius = std::max(1, int(2 * rawScale));
-    const auto paddingX = std::max(4, int(5 * effectiveScale));
+    const bool modern = modernstyle::enabled();
+    const auto modernHeight = int(30 * effectiveScale);
+    const auto radius = modernstyle::controlRadius(rawScale);
+    const auto paddingX = std::max(4, int((modern ? 12 : 5) * effectiveScale));
     const auto paddingY = 0;
     const auto controlMinHeight = popupControlMinimumHeight(effectiveScale);
     const auto uiFont =
@@ -1465,9 +1472,11 @@ void ChannelManagementDialog::refreshStyle()
     const auto uiBoldFont =
         getApp()->getFonts()->getFont(FontStyle::UiMediumBold, effectiveScale);
     const QFontMetrics uiMetrics(uiFont);
-    const auto inputHeight = popupControlHeight(uiFont, effectiveScale);
-    const auto controlHeight = popupControlHeight(uiBoldFont, effectiveScale);
-    const auto rowSpacing = std::max(1, int(3 * effectiveScale));
+    const auto inputHeight =
+        modern ? modernHeight : popupControlHeight(uiFont, effectiveScale);
+    const auto controlHeight =
+        modern ? modernHeight : popupControlHeight(uiBoldFont, effectiveScale);
+    const auto rowSpacing = std::max(1, int((modern ? 6 : 3) * effectiveScale));
 
     auto background = this->theme->window.background;
     auto card = this->theme->splits.header.background;
@@ -1787,6 +1796,50 @@ void ChannelManagementDialog::refreshStyle()
                 .arg(controlMinHeight)
                 .arg(std::max(14, int(14 * rawScale)))
                 .arg(focusBorder.name());
+    if (modern)
+    {
+        const auto colors = modernstyle::colors(*this->theme);
+        style += QStringLiteral(R"(
+        QWidget#ChannelManagementTagEditor {
+            background: transparent; border: none;
+        }
+        QWidget#ChannelManagementTagChip {
+            background: %1; border-color: %1;
+        }
+        QPushButton#ChannelManagementSecondaryButton,
+        QPushButton#ChannelManagementCommercialButton,
+        QPushButton#ChannelManagementPrimaryButton {
+            border-radius: %5px; font-weight: 600;
+        }
+        QPushButton#ChannelManagementSecondaryButton,
+        QPushButton#ChannelManagementCommercialButton {
+            background: %1; border-color: %1;
+        }
+        QPushButton#ChannelManagementSecondaryButton:hover,
+        QPushButton#ChannelManagementCommercialButton:hover {
+            background: %2; border-color: %2;
+        }
+        QPushButton#ChannelManagementPrimaryButton:enabled {
+            background: %3; color: %4; border-color: %3;
+        }
+        QPushButton#ChannelManagementPrimaryButton:disabled,
+        QPushButton#ChannelManagementSecondaryButton:disabled,
+        QPushButton#ChannelManagementCommercialButton:disabled {
+            background: %6; border-color: %6;
+        }
+        QLineEdit, QComboBox {
+            border-radius: %5px;
+        }
+        QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus,
+        QTextEdit:focus {
+            border-color: %2;
+        }
+    )")
+                     .arg(colors.surfaceHover.name(), colors.thumb.name(),
+                          colors.text.name(), colors.base.name())
+                     .arg((modernHeight / 2) - 1)
+                     .arg(colors.surface.name());
+    }
 
     auto palette = moltorinoDialogPalette(*this->theme);
     palette.setColor(QPalette::Base, input);

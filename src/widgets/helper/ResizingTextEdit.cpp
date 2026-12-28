@@ -8,6 +8,7 @@
 #include "common/QLogging.hpp"
 #include "controllers/completion/TabCompletionModel.hpp"
 #include "singletons/Settings.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QAbstractTextDocumentLayout>
 #include <QEvent>
@@ -171,7 +172,7 @@ int ResizingTextEdit::heightForWidth(int width) const
     auto documentWidth = qMax(width - margins.left() - margins.right(), 1);
 
     return margins.top() + qCeil(this->documentHeightForWidth(documentWidth)) +
-           margins.bottom() + 5;
+           margins.bottom() + (modernstyle::enabled() ? 0 : 5);
 }
 
 qreal ResizingTextEdit::documentHeightForWidth(int width) const

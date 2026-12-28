@@ -8,6 +8,7 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/Settings.hpp"
 #include "widgets/dialogs/font/FontSettingDialog.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QFont>
 #include <QHBoxLayout>
@@ -41,7 +42,12 @@ FontSettingWidget::FontSettingWidget(QStringSetting &family, IntSetting &size,
     layout->addWidget(button);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    button->setIcon(QIcon(":/buttons/edit.svg"));
+    button->setObjectName("iconButton");
+    button->setToolTip("Change font");
+    button->setIcon(
+        modernstyle::enabled()
+            ? modernstyle::icon(":/buttons/edit.svg", QColor("#c8c8c8"))
+            : QIcon(":/buttons/edit.svg"));
 
     QObject::connect(button, &QToolButton::clicked, this,
                      &FontSettingWidget::showDialog);

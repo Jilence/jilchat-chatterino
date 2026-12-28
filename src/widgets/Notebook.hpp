@@ -16,6 +16,7 @@
 #include <QMessageBox>
 #include <QWidget>
 
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <span>
@@ -29,6 +30,9 @@ class Window;
 class DrawnButton;
 class NotebookTab;
 class SplitContainer;
+class ChannelSidebar;
+class LabelButton;
+enum class TabView : std::uint8_t;
 class Split;
 
 using TabVisibilityFilter = std::function<bool(const NotebookTab *)>;
@@ -139,8 +143,14 @@ public:
 
     // Update layout and tab visibility
     void refresh();
+    void tabUpdated();
 
 protected:
+    void setTabView(TabView view);
+    virtual void openTabSearch()
+    {
+    }
+
     bool getShowTabs() const;
     virtual void setShowTabs(bool value);
 
@@ -230,6 +240,12 @@ private:
      * @brief Updates the visibility state of all tabs
      **/
     void updateTabVisibility();
+    bool usesSidebar() const;
+    NotebookTabLocation effectiveTabLocation() const;
+    void applyTabLocation();
+    void updateViewWidgets();
+    void performSidebarLayout(const std::vector<Item> &items);
+    std::vector<Item> visibleInRow(const std::vector<Item> &items);
     void resizeAddButton();
 
     bool containsPage(QWidget *page) const;
@@ -264,6 +280,12 @@ private:
     bool refreshRequested_ = false;
 
     NotebookTabLocation tabLocation_ = NotebookTabLocation::Top;
+    NotebookTabLocation requestedTabLocation_ = NotebookTabLocation::Top;
+    TabView tabView_{};
+    ChannelSidebar *sidebar_{};
+    LabelButton *overflowButton_{};
+    std::vector<const NotebookTab *> overflowTabs_;
+    bool tabUpdateQueued_ = false;
 
     QAction *lockNotebookLayoutAction_;
     QAction *toggleTopMostAction_;
@@ -310,6 +332,7 @@ protected:
     void afterPageAdded() override;
     void afterPageRemoved() override;
     void afterPageMoved() override;
+    void openTabSearch() override;
 
 private:
     QAction *sortTabsAlphabeticallyAction_;

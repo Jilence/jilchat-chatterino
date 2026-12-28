@@ -68,6 +68,7 @@
 #include "widgets/helper/InvisibleSizeGrip.hpp"
 #include "widgets/helper/Line.hpp"
 #include "widgets/helper/LiveIndicator.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/ScalingSpacerItem.hpp"
 #include "widgets/helper/UsercardLogsView.hpp"
 #include "widgets/helper/UsercardRolesView.hpp"
@@ -2269,16 +2270,20 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         roles->setToolTip("Manage editor and lead mod roles");
         roles->hide();
         auto mod = user.emplace<PixmapButton>(this);
-        mod->setPixmap(getResources().buttons.mod);
+        mod->setPixmap(
+            modernstyle::resource(getResources().buttons.mod, "mod"));
         mod->setScaleIndependentSize(30, 30);
         auto unmod = user.emplace<PixmapButton>(this);
-        unmod->setPixmap(getResources().buttons.unmod);
+        unmod->setPixmap(
+            modernstyle::resource(getResources().buttons.unmod, "unmod"));
         unmod->setScaleIndependentSize(30, 30);
         auto vip = user.emplace<PixmapButton>(this);
-        vip->setPixmap(getResources().buttons.vip);
+        vip->setPixmap(
+            modernstyle::resource(getResources().buttons.vip, "vip"));
         vip->setScaleIndependentSize(30, 30);
         auto unvip = user.emplace<PixmapButton>(this);
-        unvip->setPixmap(getResources().buttons.unvip);
+        unvip->setPixmap(
+            modernstyle::resource(getResources().buttons.unvip, "unvip"));
         unvip->setScaleIndependentSize(30, 30);
 
         user->addStretch(1);
@@ -2523,20 +2528,34 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                     }));
 
         logs->addWidget(this->ui_.loadMoreMessages);
-        logs->addWidget(this->ui_.noMessagesLabel);
-        logs->addWidget(this->ui_.latestMessages);
+        logs->setAlignment(this->ui_.loadMoreMessages, Qt::AlignHCenter);
+        QVBoxLayout *content = logs.getElement();
+        if (modernstyle::enabled())
+        {
+            auto *card = new QFrame(this);
+            card->setObjectName("usercardMessages");
+            card->setStyleSheet(
+                QStringLiteral("QFrame#usercardMessages { background: %1; "
+                               "border: none; border-radius: 12px; }")
+                    .arg(this->theme->splits.background.name()));
+            content = new QVBoxLayout(card);
+            content->setContentsMargins(8, 8, 8, 8);
+            logs->addSpacing(4);
+            logs->addWidget(card, 1);
+        }
+        content->addWidget(this->ui_.noMessagesLabel);
+        content->addWidget(this->ui_.latestMessages);
 
         this->ui_.logsView = new UsercardLogsView(this->split_, this);
         this->ui_.logsView->setMinimumSize(400, 275);
         this->ui_.logsView->hide();
-        logs->addWidget(this->ui_.logsView);
+        content->addWidget(this->ui_.logsView);
 
         this->ui_.rolesView = new UsercardRolesView(this);
         this->ui_.rolesView->setMinimumSize(400, 275);
         this->ui_.rolesView->hide();
-        logs->addWidget(this->ui_.rolesView);
-        logs->setAlignment(this->ui_.noMessagesLabel, Qt::AlignHCenter);
-        logs->setAlignment(this->ui_.loadMoreMessages, Qt::AlignHCenter);
+        content->addWidget(this->ui_.rolesView);
+        content->setAlignment(this->ui_.noMessagesLabel, Qt::AlignHCenter);
     }
 
     // size grip
@@ -2544,6 +2563,40 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     {
         layers->addWidget(new InvisibleSizeGrip(this), 0, 0,
                           Qt::AlignRight | Qt::AlignBottom);
+    }
+
+    if (modernstyle::enabled())
+    {
+        user->setSpacing(2);
+        const std::initializer_list<LabelButton *> actions{
+            this->ui_.notesAdd,         this->ui_.whisperLabel,
+            this->ui_.usercardLabel,    this->ui_.userlogsLabel,
+            this->ui_.sevenTVUserLabel, this->ui_.rolesViewLabel,
+            this->ui_.rolesLabel,       this->ui_.loadMoreMessages,
+        };
+        for (auto *button : actions)
+        {
+            button->setPadding({11, 7});
+            button->setFilled(true);
+        }
+
+        QPalette muted;
+        muted.setColor(QPalette::WindowText,
+                       modernstyle::colors(*this->theme).mutedText);
+        const std::initializer_list<Label *> details{
+            this->ui_.pronounsLabel,     this->ui_.followerCountLabel,
+            this->ui_.createdDateLabel,  this->ui_.lastLiveLabel,
+            this->ui_.userColorLabel,    this->ui_.statusLabel,
+            this->ui_.chatterCountLabel, this->ui_.followageLabel,
+            this->ui_.subageLabel,       this->ui_.subGiftLabel,
+        };
+        for (auto *label : details)
+        {
+            if (label != nullptr)
+            {
+                label->setPalette(muted);
+            }
+        }
     }
 
     this->installEvents();
@@ -7078,11 +7131,12 @@ UserInfoPopup::TimeoutWidget::TimeoutWidget()
     };
 
     addButton(UsercardModerationAction::Unban, "Unban",
-              getResources().buttons.unban, &this->unbanButton_,
-              &this->crossUnbanButton_,
+              modernstyle::resource(getResources().buttons.unban, "unban"),
+              &this->unbanButton_, &this->crossUnbanButton_,
               "Unban this user in other channels you moderate", false);
     addTimeouts("Timeouts");
-    addButton(UsercardModerationAction::Ban, "Ban", getResources().buttons.ban,
+    addButton(UsercardModerationAction::Ban, "Ban",
+              modernstyle::resource(getResources().buttons.ban, "ban"),
               &this->banButton_, &this->crossBanButton_,
               "Ban this user in other channels you moderate", true);
 }

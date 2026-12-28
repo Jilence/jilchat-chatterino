@@ -98,6 +98,8 @@ set(SOURCE_FILES
         controllers/commands/builtin/kick/ModerationActions.hpp
         controllers/commands/builtin/jiltv/Developer.cpp
         controllers/commands/builtin/jiltv/Developer.hpp
+        controllers/commands/builtin/jiltv/ManageEmotes.cpp
+        controllers/commands/builtin/jiltv/ManageEmotes.hpp
         controllers/commands/builtin/seventv/Presence.cpp
         controllers/commands/builtin/seventv/Presence.hpp
         controllers/commands/builtin/twitch/AddModerator.cpp
@@ -570,6 +572,8 @@ set(SOURCE_FILES
         providers/jiltv/JiltvAuth.cpp
         providers/jiltv/JiltvEmoteIndex.cpp
         providers/jiltv/JiltvEmoteIndex.hpp
+        providers/jiltv/JiltvEmoteSets.cpp
+        providers/jiltv/JiltvEmoteSets.hpp
         providers/jiltv/JiltvAuth.hpp
         providers/jiltv/JiltvGpuPaint.cpp
         providers/jiltv/JiltvGpuPaint.hpp
@@ -1093,6 +1097,10 @@ set(SOURCE_FILES
         widgets/dialogs/EditUserNotesDialog.hpp
         widgets/dialogs/EmotePopup.cpp
         widgets/dialogs/EmotePopup.hpp
+        widgets/dialogs/JiltvEmotesDialog.cpp
+        widgets/dialogs/JiltvEmotesDialog.hpp
+        widgets/dialogs/JiltvSignInDialog.cpp
+        widgets/dialogs/JiltvSignInDialog.hpp
         widgets/dialogs/GameSelectorDialog.cpp
         widgets/dialogs/GameSelectorDialog.hpp
         widgets/dialogs/GifPickerDialog.cpp
@@ -1221,6 +1229,14 @@ set(SOURCE_FILES
         widgets/helper/LiveIndicator.hpp
         widgets/helper/MessageView.cpp
         widgets/helper/MessageView.hpp
+        widgets/helper/ChannelAvatars.cpp
+        widgets/helper/ChannelAvatars.hpp
+        widgets/helper/ChannelSidebar.cpp
+        widgets/helper/ChannelSidebar.hpp
+        widgets/helper/EmoteSectionBar.cpp
+        widgets/helper/EmoteSectionBar.hpp
+        widgets/helper/ModernStyle.cpp
+        widgets/helper/ModernStyle.hpp
         widgets/helper/MicroNotebook.cpp
         widgets/helper/MicroNotebook.hpp
         widgets/helper/NotebookTab.cpp

@@ -136,6 +136,7 @@ struct TabDescriptor {
     bool selected_{false};
     bool highlightsEnabled_{true};
     bool alwaysShow_{false};
+    bool pinned_{false};
 
     std::optional<NodeDescriptor> rootNode_;
 

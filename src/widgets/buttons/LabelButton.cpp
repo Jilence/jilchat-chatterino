@@ -4,6 +4,11 @@
 
 #include "widgets/buttons/LabelButton.hpp"
 
+#include "singletons/Theme.hpp"
+#include "widgets/helper/ModernStyle.hpp"
+
+#include <QPainter>
+
 namespace chatterino {
 
 QString LabelButton::mnemonicToDisplayText(const QString &text)
@@ -24,8 +29,15 @@ QString LabelButton::mnemonicToDisplayText(const QString &text)
             if (i + 1 < text.size())
             {
                 QChar mnemonic = text.at(i + 1);
-                result +=
-                    QStringLiteral("<u>") + mnemonic + QStringLiteral("</u>");
+                if (modernstyle::enabled())
+                {
+                    result += mnemonic;
+                }
+                else
+                {
+                    result += QStringLiteral("<u>") + mnemonic +
+                              QStringLiteral("</u>");
+                }
                 i += 2;
                 continue;
             }
@@ -117,8 +129,21 @@ void LabelButton::changeEvent(QEvent *event)
     }
 }
 
+void LabelButton::setFilled(bool filled)
+{
+    this->filled_ = filled;
+    this->update();
+}
+
 void LabelButton::paintContent(QPainter &painter)
 {
+    if (this->filled_ && modernstyle::enabled())
+    {
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillPath(
+            modernstyle::hoverShape(QRectF(this->rect()), this->scale()),
+            modernstyle::colors(*this->theme).surfaceHover);
+    }
 }
 
 void LabelButton::syncLabelFont()

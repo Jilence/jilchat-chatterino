@@ -55,6 +55,7 @@
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/CmdDeleteKeyFilter.hpp"
 #include "widgets/helper/MessageView.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/ResizingTextEdit.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/Scrollbar.hpp"
@@ -1575,6 +1576,7 @@ void SplitInput::initLayout()
                                              });
 
     // open emote popup
+    this->ui_.emoteButton->installEventFilter(this);
     QObject::connect(this->ui_.emoteButton, &Button::leftClicked, [this] {
         this->openEmotePopup();
     });
@@ -1710,8 +1712,8 @@ void SplitInput::scaleChangedEvent(float scale)
             this->ui_.vbox->setSpacing(this->marginForTheme());
         }
     }
-    this->applyOuterMargin();
     this->updateFonts();
+    this->applyOuterMargin();
     this->relayoutParentWidgets();
 }
 
@@ -1851,6 +1853,17 @@ void SplitInput::themeChangedEvent()
             "QLabel#channelPointRewardPromptTitle { color: #f1eaff; "
             "background: transparent; }");
 #endif
+    }
+
+    if (modernstyle::enabled() && this->ui_.commandCompletionWidget != nullptr)
+    {
+        const auto colors = modernstyle::colors(*this->theme);
+        this->ui_.commandCompletionWidget->setStyleSheet(
+            QStringLiteral("QWidget#commandCompletionWidget { background: %1; "
+                           "border: 1px solid %2; border-radius: 14px; "
+                           "margin-bottom: 4px; }")
+                .arg(colors.surface.name(), colors.border.name()));
+        this->ui_.commandCompletionLayout->setContentsMargins(5, 5, 5, 9);
     }
 
     // update vbox
@@ -2774,6 +2787,13 @@ void SplitInput::addShortcuts()
 
 bool SplitInput::eventFilter(QObject *obj, QEvent *event)
 {
+    if (obj == this->ui_.emoteButton && event->type() == QEvent::Enter)
+    {
+        EmotePopup::preload(
+            this->split_->getSelectedChannel(),
+            this->scale() * static_cast<float>(this->devicePixelRatio()));
+    }
+
     const auto isTextEditObject =
         obj == this->ui_.textEdit || (this->ui_.textEdit != nullptr &&
                                       obj == this->ui_.textEdit->viewport());
@@ -3934,7 +3954,13 @@ void SplitInput::renderCommandCompletion()
             actualIndex == this->commandCompletionSelectedIndex_;
         row->setProperty("commandCompletionIndex", actualIndex);
         row->setStyleSheet(
-            selected
+            selected && modernstyle::enabled()
+                ? QStringLiteral(
+                      "QLabel#commandCompletionRow { background: %1; border: "
+                      "0; border-radius: 10px; }")
+                      .arg(
+                          modernstyle::colors(*this->theme).surfaceHover.name())
+            : selected
                 ? QStringLiteral(
                       "QLabel#commandCompletionRow { background: rgba(120, "
                       "120, 120, 0.20); border: 0; }")
@@ -4648,8 +4674,26 @@ void SplitInput::paintEvent(QPaintEvent * /*event*/)
     };
 
     const auto inputBoxRect = this->ui_.inputWrapper->geometry();
-    painter.fillRect(inputBoxRect, this->backgroundColor());
-    drawBorder(inputBoxRect);
+    if (modernstyle::enabled())
+    {
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setBrush(this->backgroundColor());
+        painter.setPen(
+            QPen(modernstyle::mix(this->theme->splits.input.background,
+                                  this->theme->splits.input.text, 0.08),
+                 1));
+        const auto radius =
+            std::min(inputBoxRect.height() / 2.0, 18.0 * this->scale());
+        painter.drawRoundedRect(
+            QRectF(inputBoxRect).adjusted(0.5, 0.5, -0.5, -0.5), radius,
+            radius);
+        painter.setRenderHint(QPainter::Antialiasing, false);
+    }
+    else
+    {
+        painter.fillRect(inputBoxRect, this->backgroundColor());
+        drawBorder(inputBoxRect);
+    }
 
     if (this->enableInlineReplying_ && this->replyTarget_ != nullptr)
     {
@@ -4846,6 +4890,38 @@ void SplitInput::applyOuterMargin()
 {
     auto margin = std::max(this->marginForTheme() - 1, 0);
     this->ui_.vbox->setContentsMargins(margin, margin, margin, margin);
+    const auto scaled = [this](int value) {
+        return static_cast<int>(static_cast<float>(value) * this->scale());
+    };
+    if (modernstyle::enabled())
+    {
+        this->ui_.vbox->setContentsMargins(scaled(8), scaled(2), scaled(8),
+                                           scaled(8));
+    }
+    if (this->ui_.inputWrapper != nullptr)
+    {
+        this->ui_.inputWrapper->setContentsMargins(
+            modernstyle::enabled()
+                ? QMargins(scaled(6), scaled(6), scaled(6), scaled(6))
+                : QMargins(1, 1, 1, 1));
+    }
+    if (this->ui_.textEdit != nullptr && this->ui_.buttonsRow != nullptr)
+    {
+        this->ui_.inputHbox->setAlignment(
+            this->ui_.textEdit,
+            modernstyle::enabled() ? Qt::AlignVCenter : Qt::Alignment());
+        const auto line =
+            QFontMetrics(this->ui_.textEdit->font()).height() +
+            static_cast<int>(2 *
+                             this->ui_.textEdit->document()->documentMargin());
+        const auto row = this->ui_.emoteButton->height();
+        if (auto *box = qobject_cast<QLayout *>(this->ui_.buttonsRow->parent()))
+        {
+            box->setContentsMargins(
+                0, 0, 0,
+                modernstyle::enabled() ? std::max(0, (line - row) / 2) : 0);
+        }
+    }
 }
 
 int SplitInput::replyMessageWidth() const
@@ -4874,6 +4950,20 @@ void SplitInput::updateTextEditPalette()
     p.setBrush(QPalette::Base, this->backgroundColor());
 
     this->ui_.textEdit->setPalette(p);
+
+    const auto style =
+        modernstyle::enabled()
+            ? QStringLiteral("QTextEdit { background: transparent; border: "
+                             "none; color: %1; placeholder-text-color: %2; "
+                             "selection-background-color: %3; }")
+                  .arg(this->theme->messages.textColors.regular.name(),
+                       this->theme->messages.textColors.chatPlaceholder.name(),
+                       modernstyle::colors(*this->theme).thumb.name())
+            : QString();
+    if (this->ui_.textEdit->styleSheet() != style)
+    {
+        this->ui_.textEdit->setStyleSheet(style);
+    }
 }
 
 QColor SplitInput::backgroundColor() const
@@ -5197,8 +5287,11 @@ void SplitInput::updateFonts()
     }
     auto commandCompletionFont =
         app->getFonts()->getFont(FontStyle::UiMedium, this->scale());
-    const auto commandRowHeight =
-        std::max(18, int(std::round(20 * this->scale())));
+    const auto commandRowHeight = std::max(
+        18,
+        int(std::round((modernstyle::enabled() ? 26 : 20) * this->scale())));
+    const auto commandRowMargin =
+        int(std::round((modernstyle::enabled() ? 10 : 6) * this->scale()));
     for (auto *row : this->ui_.commandCompletionRows)
     {
         if (row == nullptr)
@@ -5208,8 +5301,7 @@ void SplitInput::updateFonts()
 
         row->setFont(commandCompletionFont);
         row->setFixedHeight(commandRowHeight);
-        row->setContentsMargins(int(std::round(6 * this->scale())), 0,
-                                int(std::round(6 * this->scale())), 0);
+        row->setContentsMargins(commandRowMargin, 0, commandRowMargin, 0);
     }
     this->updateActionRowCompactness();
 

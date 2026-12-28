@@ -137,6 +137,17 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     layout.addTitle("Interface");
 
+    SettingWidget::checkbox("Use new design", s.useNewDesign)
+        ->setTooltip("Shows JilChat in the new look with Lucide icons.")
+        ->addTo(layout);
+    SettingWidget::checkbox("New design: compact chat", s.newDesignCompactChat)
+        ->setTooltip("Uses the usual tight spacing between chat messages.")
+        ->conditionallyEnabledBy(s.useNewDesign)
+        ->addTo(layout);
+    SettingWidget::checkbox("New design: animations", s.newDesignAnimations)
+        ->conditionallyEnabledBy(s.useNewDesign)
+        ->addTo(layout);
+
     {
         auto *themes = getApp()->getThemes();
         auto available = themes->availableThemes();
@@ -292,6 +303,17 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         false, "Choose which tabs are visible in the notebook");
 
     SettingWidget::dropdown("Tab style", s.tabStyle)->addTo(layout);
+    SettingWidget::dropdown("Tab view", s.tabView)
+        ->setTooltip("The sidebar groups tabs into pinned, live and offline. "
+                     "Pin a tab from its right-click menu. In the views that "
+                     "hide tabs, click the button next to them to search all "
+                     "tabs.")
+        ->addTo(layout);
+    SettingWidget::dropdown("Tab content", s.tabContent)
+        ->setTooltip("Tabs without a Twitch channel always show their name. "
+                     "With only the picture, hover over a tab to see its "
+                     "name and close it with a middle click.")
+        ->addTo(layout);
     SettingWidget::checkbox("Extend wrapped tabs", s.growWrappedNotebookLines)
         ->setTooltip("When horizontal tabs are wrapped, extend the line for "
                      "the whole width of the window.")

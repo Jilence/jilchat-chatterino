@@ -9,6 +9,7 @@
 #include "util/LayoutHelper.hpp"
 #include "util/RapidJsonSerializeQString.hpp"
 #include "widgets/helper/Line.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
 
 #include <QRegularExpression>
@@ -125,7 +126,7 @@ TitleLabel *GeneralPageView::addTitle(const QString &title)
         this->addWidget(this->groups_.back().space = new Space);
     }
 
-    auto *label = new TitleLabel(title + ":");
+    auto *label = new TitleLabel(modernstyle::enabled() ? title : title + ":");
     this->addWidget(label);
 
     NavigationLabel *navLabel = nullptr;
@@ -155,7 +156,8 @@ TitleLabel *GeneralPageView::addTitle(const QString &title)
 
 SubtitleLabel *GeneralPageView::addSubtitle(const QString &title)
 {
-    auto *label = new SubtitleLabel(title + ":");
+    auto *label =
+        new SubtitleLabel(modernstyle::enabled() ? title : title + ":");
     this->addWidget(label);
 
     this->groups_.back().widgets.push_back({label, {title}});
@@ -268,9 +270,11 @@ void GeneralPageView::arrangeGroups(const QStringList &order)
             target.push_back(contents[i][k]);
         }
         delete contents[i].front();
+        group.title->hide();
         group.title->deleteLater();
         if (group.navigationLink != nullptr)
         {
+            group.navigationLink->hide();
             group.navigationLink->deleteLater();
         }
         std::ranges::move(group.widgets, std::back_inserter(same->widgets));
@@ -466,7 +470,8 @@ void GeneralPageView::updateNavigationHighlighting()
                       &group == &this->groups_.back()))
         {
             first = false;
-            group.navigationLink->setStyleSheet("color: #00ABF4");
+            group.navigationLink->setStyleSheet(
+                modernstyle::enabled() ? "color: #f2f2f2" : "color: #00ABF4");
         }
         else
         {

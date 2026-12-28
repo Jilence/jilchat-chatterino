@@ -9,6 +9,7 @@
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/builtin/chatterino/Debugging.hpp"
 #include "controllers/commands/builtin/jiltv/Developer.hpp"
+#include "controllers/commands/builtin/jiltv/ManageEmotes.hpp"
 #include "controllers/commands/builtin/kick/KickRawEvent.hpp"
 #include "controllers/commands/builtin/Misc.hpp"
 #include "controllers/commands/builtin/seventv/Presence.hpp"
@@ -389,6 +390,11 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/user", &commands::user);
 
     this->registerCommand("/seventv-presence", &commands::seventvPresence);
+
+    this->registerCommand("/jiltv", &commands::jiltvOpenMenu);
+    this->registerCommand("/add", &commands::jiltvAddEmote);
+    this->registerCommand("/remove", &commands::jiltvRemoveEmote);
+    this->registerCommand("/replace", &commands::jiltvReplaceEmote);
 
     // Hidden JilTV developer mode: registered, but kept out of completion.
     this->registerCommand("/jiltv-dev", &commands::jiltvDeveloper);

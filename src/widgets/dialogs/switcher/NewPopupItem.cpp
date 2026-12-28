@@ -9,6 +9,7 @@
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/NotebookTab.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/Split.hpp"
@@ -31,6 +32,14 @@ void NewPopupItem::action()
 
 void NewPopupItem::paint(QPainter *painter, const QRect &rect) const
 {
+    if (modernstyle::enabled())
+    {
+        modernstyle::paintIconRow(*painter, rect,
+                                  QStringLiteral(":/lucide/maximize.svg"),
+                                  this->text_);
+        return;
+    }
+
     painter->save();
 
     painter->setRenderHint(QPainter::Antialiasing, true);

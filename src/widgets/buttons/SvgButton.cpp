@@ -5,10 +5,12 @@
 #include "widgets/buttons/SvgButton.hpp"
 
 #include "singletons/Theme.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QHash>
 #include <QSvgRenderer>
 
+#include <algorithm>
 #include <memory>
 
 namespace {
@@ -73,10 +75,6 @@ void SvgButton::themeChangedEvent()
 {
     Button::themeChangedEvent();
 
-    if (this->source_.dark == this->source_.light)
-    {
-        return;
-    }
     this->loadSource();
     this->invalidateContent();
 }
@@ -101,6 +99,16 @@ void SvgButton::paintContent(QPainter &painter)
     QPoint topLeft{actualPadding.width(), actualPadding.height()};
     QSize contentSize = this->size() - 2 * actualPadding;
     auto bounds = QRectF{topLeft, contentSize};
+    const auto classicPath =
+        this->theme->isLightTheme() ? this->source_.light : this->source_.dark;
+    if (modernstyle::iconPath(classicPath) != classicPath)
+    {
+        const auto side =
+            std::min({bounds.width(), bounds.height(), 16.0 * this->scale()});
+        const auto center = QRectF(this->rect()).center();
+        bounds = QRectF(center.x() - (side / 2), center.y() - (side / 2), side,
+                        side);
+    }
     // Looked up when first drawn: buttons of hidden tabs never parse it.
     if (this->svg_ == nullptr)
     {
@@ -108,12 +116,17 @@ void SvgButton::paintContent(QPainter &painter)
     }
     this->svg_->render(&painter, bounds);
 
-    if (this->color_.has_value())
+    auto color = this->color_;
+    if (!color && modernstyle::iconPath(classicPath) != classicPath)
+    {
+        color = modernstyle::iconColor(classicPath, *this->theme);
+    }
+    if (color.has_value())
     {
         painter.save();
 
         painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-        painter.fillRect(bounds, *this->color_);
+        painter.fillRect(bounds, *color);
 
         painter.restore();
     }
@@ -123,9 +136,9 @@ QString SvgButton::currentSvgPath() const
 {
     if (this->theme->isLightTheme())
     {
-        return this->source_.light;
+        return modernstyle::iconPath(this->source_.light);
     }
-    return this->source_.dark;
+    return modernstyle::iconPath(this->source_.dark);
 }
 
 void SvgButton::loadSource()

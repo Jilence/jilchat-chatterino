@@ -5,6 +5,7 @@
 #pragma once
 
 #include "widgets/BaseWidget.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QPainter>
 
@@ -29,6 +30,11 @@ public:
 
     void paintEvent(QPaintEvent *) override
     {
+        if (modernstyle::enabled() && !this->vertical_)
+        {
+            return;
+        }
+
         QPainter painter(this);
 
         painter.setPen(QColor(153, 153, 153, 153));

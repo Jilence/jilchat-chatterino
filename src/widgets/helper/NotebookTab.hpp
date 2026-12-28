@@ -15,6 +15,7 @@
 #include <QMenu>
 #include <QPropertyAnimation>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include <cstdint>
 #include <memory>
@@ -23,7 +24,7 @@
 
 namespace chatterino {
 
-inline constexpr int NOTEBOOK_TAB_HEIGHT = 28;
+int notebookTabHeight();
 
 class SplitContainer;
 class Paint;
@@ -117,6 +118,11 @@ public:
     HighlightState highlightState() const;
     void setAlwaysShow(bool newVal);
     bool alwaysShow() const;
+    void setPinned(bool value);
+    bool isPinned() const;
+    TwitchChannel *pictureChannel() const;
+    void showContextMenu(QPoint position);
+    void askToClose();
 
     void moveAnimated(QPoint targetPos, bool animated = true);
 
@@ -235,12 +241,26 @@ private:
     QAction *alwaysShowAction_;
 
     bool isLive_{};
+    bool pinned_ = false;
+    QAction *pinAction_{};
     bool isRerun_{};
 
     Sound sound_ = Sound::None;
 
     int growWidth_ = 0;
     QSize computedMinimumSize;
+
+    QVariantAnimation hoverAnimation_;
+    qreal hoverProgress_ = 0;
+    void animateHover(bool hovered);
+    bool isVertical() const;
+    std::vector<TwitchChannel *> avatarChannels() const;
+    bool showsOnlyPictures() const;
+    int avatarSize() const;
+    int avatarSpace() const;
+    int contentOffset() const;
+    void paintModernBackground(QPainter &painter, const QColor &highlightLine);
+    void paintAvatar(QPainter &painter, const QColor &textColor);
 
     QPoint queuedMove;
     bool queuedMoveAnimated = false;

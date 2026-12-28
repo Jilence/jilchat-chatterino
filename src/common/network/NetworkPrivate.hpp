@@ -44,6 +44,7 @@ public:
     QPointer<QObject> caller;
     bool cache{};
     bool executeConcurrently{};
+    int priority = 0;
     /// Hide the request body in logs
     bool hideRequestBody = false;
 

@@ -13,6 +13,7 @@
 #include "util/AbandonObject.hpp"
 #include "util/DebugCount.hpp"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QNetworkReply>
 #include <QtConcurrent>
@@ -24,6 +25,9 @@
 #undef signals
 
 namespace {
+
+constexpr int MAX_CANCEL_RETRIES = 3;
+constexpr qint64 CACHE_CLEAR_INTERVAL_MS = 10'000;
 
 void forceCustomOperation(QNetworkReply *reply)
 {
@@ -258,14 +262,46 @@ void NetworkTask::timeout()
     // Since we have no good way of detecting if the request timed out because
     // of a stuck connection, clearing the connection cache on every timeout
     // seems like the only way how to reliably recover from such a situation.
-    NetworkManager::accessManager->clearConnectionCache();
+    static QElapsedTimer sinceClear;
+    if (!sinceClear.isValid() || sinceClear.hasExpired(CACHE_CLEAR_INTERVAL_MS))
+    {
+        sinceClear.start();
+        NetworkManager::accessManager->clearConnectionCache();
+    }
 
     this->data_->emitError({NetworkResult::NetworkError::TimeoutError, {}, {}});
     this->data_->emitFinally();
 }
 
+bool NetworkTask::retryCancelled()
+{
+    if (this->reply_->error() != QNetworkReply::OperationCanceledError ||
+        this->data_->requestType != NetworkRequestType::Get ||
+        this->cancelRetries_ >= MAX_CANCEL_RETRIES || isAppAboutToQuit())
+    {
+        return false;
+    }
+
+    ++this->cancelRetries_;
+    if (this->timer_)
+    {
+        this->timer_->stop();
+        this->timer_->deleteLater();
+        this->timer_ = nullptr;
+    }
+    this->reply_->deleteLater();
+    this->reply_ = nullptr;
+    QMetaObject::invokeMethod(this, &NetworkTask::run, Qt::QueuedConnection);
+    return true;
+}
+
 void NetworkTask::finished()
 {
+    if (this->retryCancelled())
+    {
+        return;
+    }
+
     AbandonObject guard(this);
 
     if (this->timer_)
@@ -282,6 +318,8 @@ void NetworkTask::finished()
         qCDebug(chatterinoHTTP).noquote()
             << this->data_->typeString() << "[cancelled]"
             << this->data_->request.url().toString();
+        this->data_->emitError({reply->error(), {}, {}});
+        this->data_->emitFinally();
         return;
     }
 

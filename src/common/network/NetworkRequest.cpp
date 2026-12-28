@@ -151,6 +151,20 @@ NetworkRequest NetworkRequest::concurrent() &&
     return std::move(*this);
 }
 
+NetworkRequest NetworkRequest::highPriority() &&
+{
+    this->data->priority = 1;
+    this->data->request.setPriority(QNetworkRequest::HighPriority);
+    return std::move(*this);
+}
+
+NetworkRequest NetworkRequest::lowPriority() &&
+{
+    this->data->priority = -1;
+    this->data->request.setPriority(QNetworkRequest::LowPriority);
+    return std::move(*this);
+}
+
 NetworkRequest NetworkRequest::multiPart(QHttpMultiPart *payload) &&
 {
     this->data->multiPartPayload = {payload, {}};

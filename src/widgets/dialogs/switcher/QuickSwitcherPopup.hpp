@@ -21,6 +21,8 @@ class QuickSwitcherPopup : public BasePopup
 public:
     explicit QuickSwitcherPopup(Window *parent);
 
+    void showAllTabs();
+
 protected:
     void showEvent(QShowEvent *event) override;
     void themeChangedEvent() override;
@@ -39,6 +41,7 @@ private:
     QuickSwitcherModel switcherModel_;
 
     Window *window{};
+    bool listAllTabs_ = false;
 
     void initWidgets();
 };

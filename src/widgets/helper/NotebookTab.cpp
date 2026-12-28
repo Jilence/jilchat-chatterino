@@ -10,6 +10,7 @@
 #include "common/QLogging.hpp"
 #include "controllers/hotkeys/HotkeyCategory.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
+#include "messages/Image.hpp"
 #include "providers/seventv/paints/Paint.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Fonts.hpp"
@@ -20,6 +21,8 @@
 #include "util/Helpers.hpp"
 #include "widgets/dialogs/ColorPickerDialog.hpp"
 #include "widgets/dialogs/SettingsDialog.hpp"
+#include "widgets/helper/ChannelAvatars.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/DraggedSplit.hpp"
@@ -55,6 +58,11 @@ using namespace Qt::StringLiterals;
 namespace chatterino {
 namespace {
 
+float tabFontScale(float scale)
+{
+    return chatterino::modernstyle::enabled() ? scale * 1.11F : scale;
+}
+
 constexpr int SOUND_ICON_SIZE = 16;
 /// Space between the sound icon and the title
 constexpr int SOUND_ICON_GAP = 3;
@@ -81,6 +89,8 @@ void translateRectForLocation(QRect &rect, NotebookTabLocation location,
             break;
     }
 }
+
+constexpr size_t MAX_TAB_PICTURES = 3;
 
 float getCompactDivider(TabStyle tabStyle)
 {
@@ -306,6 +316,29 @@ NotebookTab::NotebookTab(Notebook *notebook)
             this->update();
         },
         this->managedConnections_, false);
+    this->hoverAnimation_.setDuration(120);
+    QObject::connect(&this->hoverAnimation_, &QVariantAnimation::valueChanged,
+                     this, [this](const QVariant &value) {
+                         this->hoverProgress_ = value.toReal();
+                         this->update();
+                     });
+    getSettings()->useNewDesign.connect(
+        [this] {
+            this->tabSizeChanged();
+        },
+        this->managedConnections_, false);
+    getSettings()->tabContent.connect(
+        [this] {
+            this->tabSizeChanged();
+        },
+        this->managedConnections_, false);
+    this->managedConnections_.managedConnect(
+        getApp()->getWindows()->layoutRequested, [this](Channel *) {
+            if (this->isVisible() && this->avatarSpace() > 0)
+            {
+                this->update();
+            }
+        });
     this->managedConnections_.managedConnect(
         getApp()->getWindows()->gifRepaintRequested, [this] {
             if (this->titlePaintAnimated_ &&
@@ -404,6 +437,15 @@ NotebookTab::NotebookTab(Notebook *notebook)
                          this->notebook_->refresh();
                      });
     this->menu_.addAction(this->alwaysShowAction_);
+
+    this->pinAction_ = new QAction("Pin Tab", &this->menu_);
+    this->pinAction_->setCheckable(true);
+    QObject::connect(this->pinAction_, &QAction::triggered,
+                     [this](bool checked) {
+                         this->setPinned(checked);
+                         getApp()->getWindows()->queueSave();
+                     });
+    this->menu_.addAction(this->pinAction_);
 
     this->menu_.setToolTipsVisible(true);
 
@@ -712,11 +754,22 @@ int NotebookTab::normalTabWidthForHeight(int height) const
     float scale = this->scale();
     int width = 0;
 
-    auto metrics =
-        getApp()->getFonts()->getFontMetrics(FontStyle::UiTabs, scale);
+    auto metrics = getApp()->getFonts()->getFontMetrics(FontStyle::UiTabs,
+                                                        tabFontScale(scale));
 
     float compactDivider = getCompactDivider(getSettings()->tabStyle);
-    if (this->hasXButton())
+    if (this->showsOnlyPictures())
+    {
+        width = this->avatarSpace() - static_cast<int>(4 * scale) +
+                (2 * this->contentOffset());
+    }
+    else if (modernstyle::enabled())
+    {
+        width = metrics.horizontalAdvance(this->getTitle()) +
+                this->avatarSpace() + (2 * this->contentOffset()) +
+                (this->hasXButton() ? height / 2 : 0) + 2;
+    }
+    else if (this->hasXButton())
     {
         width = static_cast<int>(metrics.horizontalAdvance(this->getTitle()) +
                                  (32 / compactDivider * scale));
@@ -725,6 +778,11 @@ int NotebookTab::normalTabWidthForHeight(int height) const
     {
         width = static_cast<int>(metrics.horizontalAdvance(this->getTitle()) +
                                  (16 / compactDivider * scale));
+    }
+
+    if (!modernstyle::enabled() && !this->showsOnlyPictures())
+    {
+        width += this->avatarSpace();
     }
 
     if (this->sound_ != Sound::None)
@@ -738,7 +796,8 @@ int NotebookTab::normalTabWidthForHeight(int height) const
     }
     else
     {
-        width = std::clamp(width, height, static_cast<int>(150 * scale));
+        const auto maxWidth = modernstyle::enabled() ? 170 : 150;
+        width = std::clamp(width, height, static_cast<int>(maxWidth * scale));
     }
 
     return width;
@@ -753,8 +812,9 @@ void NotebookTab::refreshAndCommitSize(bool notify)
 void NotebookTab::refreshSize()
 {
     float scale = this->scale();
-    auto height = static_cast<int>(NOTEBOOK_TAB_HEIGHT * scale);
+    auto height = static_cast<int>(notebookTabHeight() * scale);
     int width = this->normalTabWidthForHeight(height);
+    this->setToolTip(this->showsOnlyPictures() ? this->getTitle() : QString());
     this->computedMinimumSize = {width, height};
 }
 
@@ -1346,6 +1406,40 @@ void NotebookTab::setAlwaysShow(bool newVal)
     this->alwaysShow_ = newVal;
 }
 
+void NotebookTab::setPinned(bool value)
+{
+    this->pinAction_->setChecked(value);
+    if (this->pinned_ != value)
+    {
+        this->pinned_ = value;
+        this->notebook_->refresh();
+    }
+}
+
+bool NotebookTab::isPinned() const
+{
+    return this->pinned_;
+}
+
+TwitchChannel *NotebookTab::pictureChannel() const
+{
+    auto *container = dynamic_cast<SplitContainer *>(this->page);
+    if (container == nullptr)
+    {
+        return nullptr;
+    }
+    for (auto *split : container->getSplits())
+    {
+        const auto holder = split->getChannel();
+        auto *channel = dynamic_cast<TwitchChannel *>(holder.get());
+        if (channel != nullptr && !channel->getName().isEmpty())
+        {
+            return channel;
+        }
+    }
+    return nullptr;
+}
+
 bool NotebookTab::alwaysShow() const
 {
     return this->alwaysShow_;
@@ -1401,16 +1495,233 @@ void NotebookTab::setVisibleEdgeFlags(bool first, bool last)
     this->update();
 }
 
+int notebookTabHeight()
+{
+    if (getSettings()->tabContent.getEnum() == TabContent::Picture)
+    {
+        return 34;
+    }
+    return modernstyle::enabled() ? 30 : 28;
+}
+
+bool NotebookTab::isVertical() const
+{
+    return this->tabLocation_ == NotebookTabLocation::Left ||
+           this->tabLocation_ == NotebookTabLocation::Right;
+}
+
+void NotebookTab::animateHover(bool hovered)
+{
+    const qreal target = hovered ? 1 : 0;
+    this->hoverAnimation_.stop();
+    if (!modernstyle::animationsEnabled())
+    {
+        this->hoverProgress_ = target;
+        return;
+    }
+    this->hoverAnimation_.setStartValue(this->hoverProgress_);
+    this->hoverAnimation_.setEndValue(target);
+    this->hoverAnimation_.start();
+}
+
+std::vector<TwitchChannel *> NotebookTab::avatarChannels() const
+{
+    std::vector<TwitchChannel *> channels;
+    auto *container = dynamic_cast<SplitContainer *>(this->page);
+    if (container == nullptr ||
+        getSettings()->tabContent.getEnum() == TabContent::Name)
+    {
+        return channels;
+    }
+    for (auto *split : container->getSplits())
+    {
+        const auto holder = split->getChannel();
+        auto *channel = dynamic_cast<TwitchChannel *>(holder.get());
+        if (channel != nullptr && !channel->getName().isEmpty() &&
+            channels.size() < MAX_TAB_PICTURES)
+        {
+            channels.push_back(channel);
+        }
+    }
+    return channels;
+}
+
+bool NotebookTab::showsOnlyPictures() const
+{
+    return getSettings()->tabContent.getEnum() == TabContent::Picture &&
+           !this->avatarChannels().empty();
+}
+
+int NotebookTab::avatarSize() const
+{
+    const bool large =
+        getSettings()->tabContent.getEnum() == TabContent::Picture;
+    return static_cast<int>(static_cast<float>(large ? 26 : 20) *
+                            this->scale());
+}
+
+int NotebookTab::avatarSpace() const
+{
+    const auto count = static_cast<int>(this->avatarChannels().size());
+    const auto gap = static_cast<int>(4 * this->scale());
+    return count * (this->avatarSize() + gap);
+}
+
+int NotebookTab::contentOffset() const
+{
+    const auto divider = getCompactDivider(getSettings()->tabStyle);
+    const float offset = modernstyle::enabled() ? 6 : 4;
+    return static_cast<int>(this->scale() * offset / divider);
+}
+
+void NotebookTab::paintAvatar(QPainter &painter, const QColor &textColor)
+{
+    const auto channels = this->avatarChannels();
+    if (channels.empty())
+    {
+        return;
+    }
+    const auto colors = modernstyle::colors(*this->theme);
+    const auto size = this->avatarSize();
+    const auto gap = static_cast<int>(4 * this->scale());
+    auto left = this->contentOffset();
+    if (this->showsOnlyPictures() && this->sound_ == Sound::None &&
+        !this->isVertical())
+    {
+        left = (this->width() - this->avatarSpace() + gap) / 2;
+    }
+    painter.save();
+    painter.setRenderHints(QPainter::Antialiasing |
+                           QPainter::SmoothPixmapTransform);
+    for (auto *channel : channels)
+    {
+        const auto login = channel->getName();
+        const QRectF rect(left, (this->height() - size) / 2.0, size, size);
+        left += size + gap;
+        const auto image = ChannelAvatars::instance().get(login);
+        const auto pixmap = image ? image->pixmapOrLoad() : std::nullopt;
+        QPainterPath circle;
+        circle.addEllipse(rect);
+        if (pixmap)
+        {
+            painter.save();
+            painter.setClipPath(circle);
+            painter.drawPixmap(rect, *pixmap, pixmap->rect());
+            painter.restore();
+        }
+        else
+        {
+            painter.fillPath(circle, colors.border);
+            painter.setPen(textColor);
+            painter.drawText(rect, Qt::AlignCenter, login.left(2).toUpper());
+        }
+        if (this->selected_ && this->showsOnlyPictures())
+        {
+            painter.setBrush(Qt::NoBrush);
+            painter.setPen(QPen(colors.accent, 2 * this->scale()));
+            painter.drawEllipse(rect);
+        }
+    }
+    painter.restore();
+}
+
+void NotebookTab::paintModernBackground(QPainter &painter,
+                                        const QColor &highlightLine)
+{
+    const auto scale = this->scale();
+    const auto colors = modernstyle::colors(*this->theme);
+    const auto pill = QRectF(this->rect());
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(Qt::NoPen);
+
+    const auto shape = modernstyle::hoverShape(pill, this->scale());
+    if (this->hasCustomTabColor())
+    {
+        auto color = this->getCustomTabColor();
+        color.setAlphaF(this->selected_ ? 0.55F : 0.28F);
+        painter.fillPath(shape, color);
+    }
+    else if (this->selected_)
+    {
+        painter.fillPath(shape, colors.border);
+    }
+    if (!this->selected_ && this->hoverProgress_ > 0)
+    {
+        auto hover = colors.text;
+        hover.setAlphaF(0.08F * static_cast<float>(this->hoverProgress_));
+        painter.fillPath(shape, hover);
+    }
+
+    if (!this->isLastVisible_)
+    {
+        const auto inset = (this->isVertical() ? 10 : 8) * scale;
+        const auto separator = this->isVertical()
+                                   ? QRectF(inset, pill.bottom() - 1,
+                                            pill.width() - (2 * inset), 1)
+                                   : QRectF(pill.right() - 1, inset, 1,
+                                            pill.height() - (2 * inset));
+        painter.fillRect(separator, colors.border);
+    }
+
+    const bool highlighted =
+        this->highlightState_ == HighlightState::Highlighted;
+    if (highlighted && !this->selected_)
+    {
+        const auto thickness = 2 * scale;
+        auto line = pill;
+        switch (this->tabLocation_)
+        {
+            case NotebookTabLocation::Top:
+                line.setHeight(thickness);
+                break;
+            case NotebookTabLocation::Bottom:
+                line.setTop(line.bottom() - thickness);
+                break;
+            case NotebookTabLocation::Left:
+                line.setWidth(thickness);
+                break;
+            case NotebookTabLocation::Right:
+                line.setLeft(line.right() - thickness);
+                break;
+        }
+        const auto inset = 8 * scale;
+        if (this->isVertical())
+        {
+            line.adjust(0, inset, 0, -inset);
+        }
+        else
+        {
+            line.adjust(inset, 0, -inset, 0);
+        }
+        painter.setBrush(highlightLine);
+        painter.drawRoundedRect(line, thickness / 2, thickness / 2);
+    }
+
+    if ((this->isLive_ || this->isRerun_) && getSettings()->showTabLive)
+    {
+        painter.setBrush(this->isLive_ ? this->theme->tabs.liveIndicator
+                                       : this->theme->tabs.rerunIndicator);
+        const auto diameter = 6 * scale;
+        painter.drawEllipse(QRectF(pill.right() - diameter - (3 * scale),
+                                   pill.top() + (3 * scale), diameter,
+                                   diameter));
+    }
+    painter.restore();
+}
+
 void NotebookTab::paintEvent(QPaintEvent *)
 {
     auto *app = getApp();
     QPainter painter(this);
     float scale = this->scale();
 
-    painter.setFont(app->getFonts()->getFont(FontStyle::UiTabs, scale));
-    auto metrics = app->getFonts()->getFontMetrics(FontStyle::UiTabs, scale);
+    painter.setFont(
+        app->getFonts()->getFont(FontStyle::UiTabs, tabFontScale(scale)));
+    auto metrics =
+        app->getFonts()->getFontMetrics(FontStyle::UiTabs, tabFontScale(scale));
 
-    int height = int(scale * NOTEBOOK_TAB_HEIGHT);
+    int height = int(scale * notebookTabHeight());
 
     // select the right tab colors
     Theme::TabColors colors;
@@ -1463,152 +1774,176 @@ void NotebookTab::paintEvent(QPaintEvent *)
                            : colors.backgrounds.unfocused);
     }
 
+    const bool modern = modernstyle::enabled();
+    if (modern)
+    {
+        const bool colored =
+            getSettings()->colorTabHighlightsByMessage &&
+            this->highlightState_ == HighlightState::Highlighted &&
+            this->highlightColor_ != nullptr &&
+            this->highlightColor_->isValid();
+        this->paintModernBackground(
+            painter, colored ? makeTabHighlightLineColor(*this->highlightColor_,
+                                                         windowFocused)
+                             : colors.line.regular);
+    }
+
     auto selectionOffset = ceil((this->selected_ ? 0.f : 1.f) * scale);
 
-    // fill the tab background
-    auto bgRect = this->rect();
-    switch (this->tabLocation_)
+    if (!modern)
     {
-        case NotebookTabLocation::Top:
-            bgRect.setTop(selectionOffset);
-            break;
-        case NotebookTabLocation::Left:
-            bgRect.setLeft(selectionOffset);
-            break;
-        case NotebookTabLocation::Right:
-            bgRect.setRight(bgRect.width() - selectionOffset);
-            break;
-        case NotebookTabLocation::Bottom:
-            bgRect.setBottom(bgRect.height() - selectionOffset);
-            break;
-    }
-
-    const auto &appearance = this->theme->customization;
-    const auto tabRadius =
-        std::min(appearance.tabCornerRadius * scale, 10.0F * scale);
-    const bool individual = appearance.tabShape == ThemeTabShape::Individual;
-    auto shapedRect = QRectF(bgRect);
-    if (individual)
-    {
-        const auto gap = appearance.tabSpacing * scale;
-        if (this->tabLocation_ == NotebookTabLocation::Top ||
-            this->tabLocation_ == NotebookTabLocation::Bottom)
+        // fill the tab background
+        auto bgRect = this->rect();
+        switch (this->tabLocation_)
         {
-            shapedRect.adjust(gap / 2, 0, -gap / 2, 0);
+            case NotebookTabLocation::Top:
+                bgRect.setTop(selectionOffset);
+                break;
+            case NotebookTabLocation::Left:
+                bgRect.setLeft(selectionOffset);
+                break;
+            case NotebookTabLocation::Right:
+                bgRect.setRight(bgRect.width() - selectionOffset);
+                break;
+            case NotebookTabLocation::Bottom:
+                bgRect.setBottom(bgRect.height() - selectionOffset);
+                break;
         }
-        else
+
+        const auto &appearance = this->theme->customization;
+        const auto tabRadius =
+            std::min(appearance.tabCornerRadius * scale, 10.0F * scale);
+        const bool individual =
+            appearance.tabShape == ThemeTabShape::Individual;
+        auto shapedRect = QRectF(bgRect);
+        if (individual)
         {
-            shapedRect.adjust(0, gap / 2, 0, -gap / 2);
-        }
-    }
-    const auto backgroundPath =
-        tabBackgroundPath(shapedRect, this->tabLocation_, tabRadius,
-                          individual || this->isFirstVisible_,
-                          individual || this->isLastVisible_);
-    painter.setRenderHint(QPainter::Antialiasing, tabRadius > 0);
-    painter.fillPath(backgroundPath, tabBackground);
-
-    if (fillWithHighlight)
-    {
-        painter.fillPath(backgroundPath,
-                         tabColorFill(*this->highlightColor_, this->selected_,
-                                      windowFocused));
-    }
-    else if (useCustomColor)
-    {
-        painter.fillPath(backgroundPath,
-                         tabColorFill(this->customTabColor_, this->selected_,
-                                      windowFocused));
-    }
-    painter.setRenderHint(QPainter::Antialiasing, false);
-
-    // The line follows the shape of the tab.
-    painter.save();
-    painter.setClipPath(backgroundPath);
-
-    // draw color indicator line
-    auto lineThickness = ceil((this->selected_ ? 2.f : 1.f) * scale);
-    auto lineColor = this->mouseOver_ ? colors.line.hover
-                                      : (windowFocused ? colors.line.regular
-                                                       : colors.line.unfocused);
-    if (getSettings()->colorTabHighlightsByMessage &&
-        this->highlightState_ == HighlightState::Highlighted &&
-        this->highlightColor_ != nullptr && this->highlightColor_->isValid())
-    {
-        lineColor =
-            makeTabHighlightLineColor(*this->highlightColor_, windowFocused);
-    }
-
-    QRect lineRect;
-    switch (this->tabLocation_)
-    {
-        case NotebookTabLocation::Top:
-            lineRect =
-                QRect(bgRect.left(), bgRect.y(), bgRect.width(), lineThickness);
-            break;
-        case NotebookTabLocation::Left:
-            lineRect =
-                QRect(bgRect.x(), bgRect.top(), lineThickness, bgRect.height());
-            break;
-        case NotebookTabLocation::Right:
-            lineRect = QRect(bgRect.right() - lineThickness, bgRect.top(),
-                             lineThickness, bgRect.height());
-            break;
-        case NotebookTabLocation::Bottom:
-            lineRect = QRect(bgRect.left(), bgRect.bottom() - lineThickness,
-                             bgRect.width(), lineThickness);
-            break;
-    }
-
-    std::vector<QColor> lineColors;
-    if (getSettings()->colorTabHighlightsByMessage &&
-        getSettings()->multiColorTabHighlights &&
-        this->highlightState_ == HighlightState::Highlighted)
-    {
-        for (const auto &entry : this->highlightLineColors_)
-        {
-            if (entry.color && entry.color->isValid())
+            const auto gap = appearance.tabSpacing * scale;
+            if (this->tabLocation_ == NotebookTabLocation::Top ||
+                this->tabLocation_ == NotebookTabLocation::Bottom)
             {
-                lineColors.push_back(
-                    makeTabHighlightLineColor(*entry.color, windowFocused));
-            }
-        }
-    }
-
-    if (lineColors.size() > 1)
-    {
-        // One part per highlight, oldest at the start.
-        const bool horizontal =
-            this->tabLocation_ == NotebookTabLocation::Top ||
-            this->tabLocation_ == NotebookTabLocation::Bottom;
-        const auto length = horizontal ? lineRect.width() : lineRect.height();
-        const auto count = static_cast<int>(lineColors.size());
-        for (int i = 0; i < count; ++i)
-        {
-            const auto start = length * i / count;
-            const auto end = length * (i + 1) / count;
-            auto part = lineRect;
-            if (horizontal)
-            {
-                part.setLeft(lineRect.left() + start);
-                part.setWidth(end - start);
+                shapedRect.adjust(gap / 2, 0, -gap / 2, 0);
             }
             else
             {
-                part.setTop(lineRect.top() + start);
-                part.setHeight(end - start);
+                shapedRect.adjust(0, gap / 2, 0, -gap / 2);
             }
-            painter.fillRect(part, lineColors[static_cast<size_t>(i)]);
         }
+        const auto backgroundPath =
+            tabBackgroundPath(shapedRect, this->tabLocation_, tabRadius,
+                              individual || this->isFirstVisible_,
+                              individual || this->isLastVisible_);
+        painter.setRenderHint(QPainter::Antialiasing, tabRadius > 0);
+        painter.fillPath(backgroundPath, tabBackground);
+
+        if (fillWithHighlight)
+        {
+            painter.fillPath(backgroundPath,
+                             tabColorFill(*this->highlightColor_,
+                                          this->selected_, windowFocused));
+        }
+        else if (useCustomColor)
+        {
+            painter.fillPath(backgroundPath,
+                             tabColorFill(this->customTabColor_,
+                                          this->selected_, windowFocused));
+        }
+        painter.setRenderHint(QPainter::Antialiasing, false);
+
+        // The line follows the shape of the tab.
+        painter.save();
+        painter.setClipPath(backgroundPath);
+
+        // draw color indicator line
+        auto lineThickness = ceil((this->selected_ ? 2.f : 1.f) * scale);
+        auto lineColor =
+            this->mouseOver_
+                ? colors.line.hover
+                : (windowFocused ? colors.line.regular : colors.line.unfocused);
+        if (getSettings()->colorTabHighlightsByMessage &&
+            this->highlightState_ == HighlightState::Highlighted &&
+            this->highlightColor_ != nullptr &&
+            this->highlightColor_->isValid())
+        {
+            lineColor = makeTabHighlightLineColor(*this->highlightColor_,
+                                                  windowFocused);
+        }
+
+        QRect lineRect;
+        switch (this->tabLocation_)
+        {
+            case NotebookTabLocation::Top:
+                lineRect = QRect(bgRect.left(), bgRect.y(), bgRect.width(),
+                                 lineThickness);
+                break;
+            case NotebookTabLocation::Left:
+                lineRect = QRect(bgRect.x(), bgRect.top(), lineThickness,
+                                 bgRect.height());
+                break;
+            case NotebookTabLocation::Right:
+                lineRect = QRect(bgRect.right() - lineThickness, bgRect.top(),
+                                 lineThickness, bgRect.height());
+                break;
+            case NotebookTabLocation::Bottom:
+                lineRect = QRect(bgRect.left(), bgRect.bottom() - lineThickness,
+                                 bgRect.width(), lineThickness);
+                break;
+        }
+
+        std::vector<QColor> lineColors;
+        if (getSettings()->colorTabHighlightsByMessage &&
+            getSettings()->multiColorTabHighlights &&
+            this->highlightState_ == HighlightState::Highlighted)
+        {
+            for (const auto &entry : this->highlightLineColors_)
+            {
+                if (entry.color && entry.color->isValid())
+                {
+                    lineColors.push_back(
+                        makeTabHighlightLineColor(*entry.color, windowFocused));
+                }
+            }
+        }
+
+        if (lineColors.size() > 1)
+        {
+            // One part per highlight, oldest at the start.
+            const bool horizontal =
+                this->tabLocation_ == NotebookTabLocation::Top ||
+                this->tabLocation_ == NotebookTabLocation::Bottom;
+            const auto length =
+                horizontal ? lineRect.width() : lineRect.height();
+            const auto count = static_cast<int>(lineColors.size());
+            for (int i = 0; i < count; ++i)
+            {
+                const auto start = length * i / count;
+                const auto end = length * (i + 1) / count;
+                auto part = lineRect;
+                if (horizontal)
+                {
+                    part.setLeft(lineRect.left() + start);
+                    part.setWidth(end - start);
+                }
+                else
+                {
+                    part.setTop(lineRect.top() + start);
+                    part.setHeight(end - start);
+                }
+                painter.fillRect(part, lineColors[static_cast<size_t>(i)]);
+            }
+        }
+        else
+        {
+            painter.fillRect(lineRect, lineColor);
+        }
+        painter.restore();
     }
-    else
-    {
-        painter.fillRect(lineRect, lineColor);
-    }
-    painter.restore();
+
+    this->paintAvatar(painter, colors.text);
 
     // draw live indicator
-    if ((this->isLive_ || this->isRerun_) && getSettings()->showTabLive)
+    if (!modern && (this->isLive_ || this->isRerun_) &&
+        getSettings()->showTabLive)
     {
         // Live overrides rerun
         QBrush b;
@@ -1659,9 +1994,11 @@ void NotebookTab::paintEvent(QPaintEvent *)
     }
 
     int width = metrics.horizontalAdvance(this->getTitle());
-    Qt::Alignment alignment = width > textRect.width() || !soundRect.isNull()
-                                  ? Qt::AlignLeft | Qt::AlignVCenter
-                                  : Qt::AlignHCenter | Qt::AlignVCenter;
+    Qt::Alignment alignment =
+        width > textRect.width() || !soundRect.isNull() ||
+                (this->isVertical() && this->avatarSpace() > 0)
+            ? Qt::AlignLeft | Qt::AlignVCenter
+            : Qt::AlignHCenter | Qt::AlignVCenter;
 
     QTextOption option(alignment);
     option.setWrapMode(QTextOption::NoWrap);
@@ -1669,7 +2006,11 @@ void NotebookTab::paintEvent(QPaintEvent *)
     // paint, else at least in their Twitch color instead of the gray
     const auto pieces = this->titlePieces();
     this->titlePaintAnimated_ = false;
-    if (pieces.size() == 1 && pieces.front().channel == nullptr)
+    if (this->showsOnlyPictures())
+    {
+        painter.setPen(colors.text);
+    }
+    else if (pieces.size() == 1 && pieces.front().channel == nullptr)
     {
         painter.drawText(textRect, this->getTitle(), option);
     }
@@ -1747,13 +2088,13 @@ void NotebookTab::paintEvent(QPaintEvent *)
     }
 
     // draw mouse over effect
-    if (!this->selected_)
+    if (!this->selected_ && !modern)
     {
         this->fancyPaint(painter);
     }
 
     // draw line at border
-    if (!this->selected_ && this->isInLastRow_)
+    if (!this->selected_ && this->isInLastRow_ && !modern)
     {
         QRect borderRect;
         switch (this->tabLocation_)
@@ -1777,6 +2118,10 @@ void NotebookTab::paintEvent(QPaintEvent *)
 
 bool NotebookTab::hasXButton() const
 {
+    if (this->showsOnlyPictures())
+    {
+        return false;
+    }
     return getSettings()->showTabCloseButton &&
            this->notebook_->getAllowUserTabManagement();
 }
@@ -1784,6 +2129,34 @@ bool NotebookTab::hasXButton() const
 bool NotebookTab::shouldDrawXButton() const
 {
     return this->hasXButton() && (this->mouseOver_ || this->selected_);
+}
+
+void NotebookTab::showContextMenu(QPoint position)
+{
+    this->menu_.popup(position + QPoint(0, 8));
+
+    const int visibleTabCount = this->notebook_->getVisibleTabCount();
+    const int selectedTabIndex = this->notebook_->visibleIndexOf(this->page);
+
+    this->closeMultipleTabsMenu_->setEnabled(visibleTabCount > 1 &&
+                                             this->isVisible());
+
+    this->closeTabsBeforeSelectedAction_->setEnabled(selectedTabIndex > 0);
+    this->closeTabsAfterSelectedAction_->setEnabled(
+        selectedTabIndex != -1 && selectedTabIndex < (visibleTabCount - 1));
+}
+
+void NotebookTab::askToClose()
+{
+    auto reply =
+        QMessageBox::question(this->notebook_, "Remove this tab",
+                              "Are you sure that you want to remove this tab?",
+                              QMessageBox::Yes | QMessageBox::Cancel);
+
+    if (reply == QMessageBox::Yes)
+    {
+        this->notebook_->removePage(this->page);
+    }
 }
 
 void NotebookTab::mousePressEvent(QMouseEvent *event)
@@ -1812,21 +2185,7 @@ void NotebookTab::mousePressEvent(QMouseEvent *event)
         switch (event->button())
         {
             case Qt::RightButton: {
-                this->menu_.popup(event->globalPosition().toPoint() +
-                                  QPoint(0, 8));
-
-                const int visibleTabCount =
-                    this->notebook_->getVisibleTabCount();
-                const int selectedTabIndex =
-                    this->notebook_->visibleIndexOf(this->page);
-
-                this->closeMultipleTabsMenu_->setEnabled(visibleTabCount > 1);
-
-                this->closeTabsBeforeSelectedAction_->setEnabled(
-                    selectedTabIndex > 0);
-                this->closeTabsAfterSelectedAction_->setEnabled(
-                    selectedTabIndex != -1 &&
-                    selectedTabIndex < (visibleTabCount - 1));
+                this->showContextMenu(event->globalPosition().toPoint());
             }
             break;
             default:;
@@ -1853,24 +2212,12 @@ void NotebookTab::mouseReleaseEvent(QMouseEvent *event)
 
     this->mouseDown_ = false;
 
-    auto removeThisPage = [this] {
-        auto reply = QMessageBox::question(
-            this, "Remove this tab",
-            "Are you sure that you want to remove this tab?",
-            QMessageBox::Yes | QMessageBox::Cancel);
-
-        if (reply == QMessageBox::Yes)
-        {
-            this->notebook_->removePage(this->page);
-        }
-    };
-
     if (event->button() == Qt::MiddleButton &&
         this->notebook_->getAllowUserTabManagement())
     {
         if (this->rect().contains(event->pos()))
         {
-            removeThisPage();
+            this->askToClose();
         }
     }
     else
@@ -1880,7 +2227,7 @@ void NotebookTab::mouseReleaseEvent(QMouseEvent *event)
         {
             this->mouseDownX_ = false;
 
-            removeThisPage();
+            this->askToClose();
         }
         else
         {
@@ -1917,6 +2264,7 @@ void NotebookTab::enterEvent(QEvent *event)
     // A real enter: Qt sends the leave event again
     this->hoverWithoutEnterCheck_.stop();
     this->mouseOver_ = true;
+    this->animateHover(true);
     this->leaveOtherTabs();
 
     this->update();
@@ -1949,6 +2297,7 @@ void NotebookTab::leaveEvent(QEvent *event)
     this->mouseOverX_ = false;
     this->mouseOverSound_ = false;
     this->mouseOver_ = false;
+    this->animateHover(false);
 
     this->update();
 
@@ -2062,6 +2411,7 @@ void NotebookTab::wheelEvent(QWheelEvent *event)
 void NotebookTab::update()
 {
     Button::update();
+    this->notebook_->tabUpdated();
 }
 
 QRect NotebookTab::getXRect() const
@@ -2088,14 +2438,17 @@ QRect NotebookTab::getXRect() const
 
 QRect NotebookTab::getContentRect() const
 {
-    float scale = this->scale();
-    float compactDivider = getCompactDivider(getSettings()->tabStyle);
-    int offset = int(scale * 4 / compactDivider);
-    int height = int(scale * NOTEBOOK_TAB_HEIGHT);
+    const auto offset = this->contentOffset();
+    const auto height = static_cast<int>(
+        this->scale() * static_cast<float>(notebookTabHeight()));
 
     QRect rect(offset, 0, this->width() - offset - offset, height);
-    translateRectForLocation(rect, this->tabLocation_,
-                             this->selected_ ? -1 : -2);
+    if (!modernstyle::enabled())
+    {
+        translateRectForLocation(rect, this->tabLocation_,
+                                 this->selected_ ? -1 : -2);
+    }
+    rect.setLeft(rect.left() + this->avatarSpace());
 
     if (this->shouldDrawXButton())
     {
@@ -2113,8 +2466,8 @@ QRect NotebookTab::getSoundRect() const
     }
 
     float scale = this->scale();
-    auto metrics =
-        getApp()->getFonts()->getFontMetrics(FontStyle::UiTabs, scale);
+    auto metrics = getApp()->getFonts()->getFontMetrics(FontStyle::UiTabs,
+                                                        tabFontScale(scale));
     auto content = this->getContentRect();
     int size = static_cast<int>(SOUND_ICON_SIZE * scale);
 

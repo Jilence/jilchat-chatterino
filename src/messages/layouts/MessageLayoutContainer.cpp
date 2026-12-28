@@ -14,6 +14,7 @@
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "util/Helpers.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <QDebug>
 #include <QMargins>
@@ -27,7 +28,6 @@ namespace {
 
 using namespace chatterino;
 
-constexpr QMargins MARGIN{8, 4, 8, 4};
 constexpr qreal COMPACT_EMOTES_OFFSET = 4;
 
 bool isRenderedGigantifiedEmote(const MessageElement &element)
@@ -75,7 +75,8 @@ void MessageLayoutContainer::beginLayout(qreal width, float scale,
     this->charIndex_ = 0;
 
     const auto horizontalMargin =
-        int(MARGIN.left() * scale) + int(MARGIN.right() * scale);
+        int(modernstyle::messageMargins().left() * scale) +
+        int(modernstyle::messageMargins().right() * scale);
     this->width_ =
         flags.has(MessageFlag::AsciiArt)
             ? std::min(width, (ASCII_ART_WIDTH * scale) + horizontalMargin)
@@ -225,8 +226,9 @@ void MessageLayoutContainer::breakLine()
 
     if (this->flags_.has(MessageFlag::Centered) && this->elements_.size() > 0)
     {
-        const int marginOffset = int(MARGIN.left() * this->scale_) +
-                                 int(MARGIN.right() * this->scale_);
+        const int marginOffset =
+            int(modernstyle::messageMargins().left() * this->scale_) +
+            int(modernstyle::messageMargins().right() * this->scale_);
         xOffset = (this->width_ - marginOffset -
                    this->elements_.at(this->elements_.size() - 1)
                        ->getRect()
@@ -272,7 +274,8 @@ void MessageLayoutContainer::breakLine()
         }
 
         element->setPosition(QPointF{
-            element->getRect().x() + xOffset + (MARGIN.left() * this->scale_),
+            element->getRect().x() + xOffset +
+                (modernstyle::messageMargins().left() * this->scale_),
             element->getRect().y() + this->lineHeight_ + yExtra,
         });
     }
@@ -307,7 +310,8 @@ void MessageLayoutContainer::breakLine()
 
     this->currentX_ = 0;
     this->currentY_ += this->lineHeight_;
-    this->height_ = this->currentY_ + int(MARGIN.bottom() * this->scale_);
+    this->height_ = this->currentY_ +
+                    int(modernstyle::messageMargins().bottom() * this->scale_);
     this->lineHeight_ = 0;
     this->line_++;
 }
@@ -726,7 +730,9 @@ qreal MessageLayoutContainer::getLayoutContentWidth() const
         maxRight = std::max(maxRight, element->getRect().right());
     }
 
-    return maxRight + (MARGIN.left() + MARGIN.right()) * this->scale_;
+    return maxRight + (modernstyle::messageMargins().left() +
+                       modernstyle::messageMargins().right()) *
+                          this->scale_;
 }
 
 qreal MessageLayoutContainer::getHeight() const
@@ -744,8 +750,9 @@ int MessageLayoutContainer::getFirstLineHeight() const
     {
         return static_cast<int>(this->getHeight());
     }
-    return static_cast<int>(std::ceil(this->lines_[0].rect.bottom() +
-                                      (MARGIN.bottom() * this->scale_)));
+    return static_cast<int>(
+        std::ceil(this->lines_[0].rect.bottom() +
+                  (modernstyle::messageMargins().bottom() * this->scale_)));
 }
 
 float MessageLayoutContainer::getScale() const
@@ -790,8 +797,9 @@ size_t MessageLayoutContainer::getLineCount() const
 
 qreal MessageLayoutContainer::remainingWidth() const
 {
-    return (this->width_ - int(MARGIN.left() * this->scale_) -
-            int(MARGIN.right() * this->scale_) -
+    return (this->width_ -
+            int(modernstyle::messageMargins().left() * this->scale_) -
+            int(modernstyle::messageMargins().right() * this->scale_) -
             (static_cast<int>(this->line_ + 1) == maxUncollapsedLines()
                  ? this->dotdotdotWidth_
                  : 0)) -
@@ -879,7 +887,8 @@ void MessageLayoutContainer::addElement(MessageLayoutElement *element,
     // top margin
     if (this->elements_.empty())
     {
-        this->currentY_ = int(MARGIN.top() * this->scale_);
+        this->currentY_ =
+            int(modernstyle::messageMargins().top() * this->scale_);
     }
 
     qreal elementLineHeight = element->getRect().height();
@@ -906,7 +915,7 @@ void MessageLayoutContainer::addElement(MessageLayoutElement *element,
         element->getCreator().getFlags().hasNone(
             {MessageElementFlag::EmoteImage}))
     {
-        yOffset -= (MARGIN.top() * this->scale_);
+        yOffset -= (modernstyle::messageMargins().top() * this->scale_);
     }
 
     const auto *layeredImage =

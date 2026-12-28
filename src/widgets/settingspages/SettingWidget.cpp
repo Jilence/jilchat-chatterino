@@ -11,6 +11,7 @@
 #include "util/RapidJsonSerializeQString.hpp"  // IWYU pragma: keep
 #include "widgets/dialogs/ColorPickerDialog.hpp"
 #include "widgets/helper/color/ColorButton.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/SvgWidget.hpp"
 #include "widgets/settingspages/CustomWidgets.hpp"
 #include "widgets/settingspages/GeneralPageView.hpp"
@@ -46,6 +47,10 @@ SettingWidget::SettingWidget(const QString &mainKeyword)
     , hLayout(new QHBoxLayout)
 {
     this->vLayout->setContentsMargins(0, 0, 0, 0);
+    if (modernstyle::enabled())
+    {
+        this->vLayout->setContentsMargins(0, 3, 0, 3);
+    }
 
     this->hLayout->setContentsMargins(0, 0, 0, 0);
     this->vLayout->addLayout(this->hLayout);
@@ -257,6 +262,10 @@ template SettingWidget *SettingWidget::dropdown<RecentMessagesApi>(
     const QString &label, EnumStringSetting<RecentMessagesApi> &setting);
 template SettingWidget *SettingWidget::dropdown<TabStyle>(
     const QString &label, EnumStringSetting<TabStyle> &setting);
+template SettingWidget *SettingWidget::dropdown<TabContent>(
+    const QString &label, EnumStringSetting<TabContent> &setting);
+template SettingWidget *SettingWidget::dropdown<TabView>(
+    const QString &label, EnumStringSetting<TabView> &setting);
 template SettingWidget *SettingWidget::dropdown<UsernamePaintSource>(
     const QString &label, EnumStringSetting<UsernamePaintSource> &setting);
 template SettingWidget *SettingWidget::dropdown<ShowModerationState>(

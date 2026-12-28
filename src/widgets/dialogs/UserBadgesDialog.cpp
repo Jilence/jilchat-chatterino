@@ -17,6 +17,7 @@
 #include "widgets/buttons/Button.hpp"
 #include "widgets/buttons/SvgButton.hpp"
 #include "widgets/helper/Line.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
 #include <QCursor>
@@ -52,6 +53,10 @@ constexpr float BADGE_IMAGE_SCALE =
 
 int scaledSeparatorHeight(float scale)
 {
+    if (modernstyle::enabled())
+    {
+        return 0;
+    }
     return std::max(1, int(HEADER_SEPARATOR_HEIGHT * scale));
 }
 
@@ -757,7 +762,7 @@ void UserBadgesDialog::refreshStyle()
     auto *fonts = getApp()->getFonts();
     const auto rawScale = this->scale();
     const auto effectiveScale = rawScale;
-    const int radius = std::max(1, int(2 * rawScale));
+    const int radius = modernstyle::controlRadius(rawScale);
     const int inputPaddingX = std::max(4, int(5 * effectiveScale));
     const int inputMinHeight = std::max(14, int(20 * effectiveScale));
     const int scrollbarWidth = std::max(3, int(4 * effectiveScale));

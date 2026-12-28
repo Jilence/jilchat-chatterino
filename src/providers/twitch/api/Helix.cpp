@@ -15,8 +15,12 @@
 #include "util/QMagicEnum.hpp"
 
 #include <magic_enum/magic_enum.hpp>
+#include <QCoreApplication>
 #include <QJsonDocument>
 #include <QStringBuilder>
+#include <QTimer>
+
+#include <chrono>
 
 namespace {
 
@@ -25,6 +29,14 @@ using namespace chatterino;
 constexpr auto NUM_MODERATORS_TO_FETCH_PER_REQUEST = 100;
 
 constexpr auto NUM_CHATTERS_TO_FETCH = 1000;
+
+constexpr int MAX_PAGE_RETRIES = 4;
+
+bool isTransientError(const NetworkResult &result)
+{
+    const auto status = result.status();
+    return !status || *status == 429 || *status >= 500;
+}
 
 }  // namespace
 
@@ -4067,61 +4079,78 @@ void Helix::paginate(
     std::function<void(NetworkResult)> onError,
     CancellationToken &&cancellationToken)
 {
-    auto onSuccess =
-        std::make_shared<std::function<void(NetworkResult)>>(nullptr);
-    std::weak_ptr<std::function<void(NetworkResult)>> weakCb = onSuccess;
+    using FetchPage = std::function<void(const QUrlQuery &, int)>;
+    auto fetchPage = std::make_shared<FetchPage>();
+    std::weak_ptr<FetchPage> weakFetch = fetchPage;
+    auto sharedOnPage = std::make_shared<decltype(onPage)>(std::move(onPage));
 
-    *onSuccess = [this, onPage = std::move(onPage), onError, weakCb, url{url},
-                  baseQuery{baseQuery},
-                  cancellationToken =
-                      std::move(cancellationToken)](const NetworkResult &res) {
-        if (cancellationToken.isCancelled())
-        {
-            return;
-        }
-
-        const auto json = res.parseJson();
-        const auto pagination = json["pagination"_L1].toObject();
-
-        auto cursor = pagination["cursor"_L1].toString();
-        HelixPaginationState state{.done = cursor.isEmpty()};
-
-        if (!onPage(json, state))
-        {
-            qCDebug(chatterinoTwitch)
-                << "paginate onPage returned false for" << url;
-            return;
-        }
-
-        if (state.done)
-        {
-            return;
-        }
-
-        auto query = baseQuery;
-        query.removeAllQueryItems(u"after"_s);
-        query.addQueryItem(u"after"_s, cursor);
-
-        auto nextOnSuccess = weakCb.lock();
-        if (!nextOnSuccess)
+    *fetchPage = [this, sharedOnPage, onError = std::move(onError), weakFetch,
+                  url, baseQuery,
+                  cancellationToken = std::move(cancellationToken)](
+                     const QUrlQuery &query, int retries) {
+        auto self = weakFetch.lock();
+        if (!self)
         {
             return;
         }
 
         this->makeGet(url, query)
-            .onSuccess([onSuccess = std::move(nextOnSuccess)](const auto &res) {
-                (*onSuccess)(res);
+            .onSuccess([self, sharedOnPage, url, baseQuery,
+                        cancellationToken](const NetworkResult &res) {
+                if (cancellationToken.isCancelled())
+                {
+                    return;
+                }
+
+                const auto json = res.parseJson();
+                const auto pagination = json["pagination"_L1].toObject();
+
+                auto cursor = pagination["cursor"_L1].toString();
+                HelixPaginationState state{.done = cursor.isEmpty()};
+
+                if (!(*sharedOnPage)(json, state))
+                {
+                    qCDebug(chatterinoTwitch)
+                        << "paginate onPage returned false for" << url;
+                    return;
+                }
+
+                if (state.done)
+                {
+                    return;
+                }
+
+                auto nextQuery = baseQuery;
+                nextQuery.removeAllQueryItems(u"after"_s);
+                nextQuery.addQueryItem(u"after"_s, cursor);
+                (*self)(nextQuery, 0);
             })
-            .onError(onError)
+            .onError([self, onError, url, query, retries,
+                      cancellationToken](const NetworkResult &res) {
+                if (retries >= MAX_PAGE_RETRIES || !isTransientError(res))
+                {
+                    onError(res);
+                    return;
+                }
+
+                const auto delay = std::chrono::seconds(1 << retries);
+                qCWarning(chatterinoTwitch).noquote()
+                    << "Fetching a page of" << url
+                    << "failed:" << res.formatError() << "- retrying in"
+                    << delay.count() << "s";
+                QTimer::singleShot(delay, QCoreApplication::instance(),
+                                   [self, query, retries, cancellationToken] {
+                                       if (cancellationToken.isCancelled())
+                                       {
+                                           return;
+                                       }
+                                       (*self)(query, retries + 1);
+                                   });
+            })
             .execute();
     };
 
-    this->makeGet(url, baseQuery)
-        .onSuccess([onSuccess = std::move(onSuccess)](const auto &res) {
-            (*onSuccess)(res);
-        })
-        .onError(std::move(onError))
-        .execute();
+    (*fetchPage)(baseQuery, 0);
 }
 
 void Helix::update(QString clientId, QString oauthToken)

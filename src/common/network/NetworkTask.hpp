@@ -40,10 +40,12 @@ private:
 
     void logReply();
     void writeToCache(const QByteArray &bytes) const;
+    bool retryCancelled();
 
     std::shared_ptr<NetworkData> data_;
     QNetworkReply *reply_{};
     QTimer *timer_{};
+    int cancelRetries_ = 0;
 
 private Q_SLOTS:
     void timeout();

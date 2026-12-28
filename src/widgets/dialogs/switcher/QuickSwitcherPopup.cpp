@@ -12,6 +12,7 @@
 #include "widgets/dialogs/switcher/NewPopupItem.hpp"
 #include "widgets/dialogs/switcher/NewTabItem.hpp"
 #include "widgets/dialogs/switcher/SwitchSplitItem.hpp"
+#include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/NotebookTab.hpp"
 #include "widgets/listview/GenericListView.hpp"
 #include "widgets/Notebook.hpp"
@@ -19,7 +20,9 @@
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/Window.hpp"
 
+#include <QSet>
 #include <QShowEvent>
+#include <QTimer>
 
 namespace {
 
@@ -69,6 +72,15 @@ QuickSwitcherPopup::QuickSwitcherPopup(Window *parent)
     this->themeChangedEvent();
 
     this->installEventFilter(this->ui_.list);
+
+    if (modernstyle::enabled())
+    {
+        auto *timer = new QTimer(this);
+        QObject::connect(timer, &QTimer::timeout, this, [this] {
+            this->ui_.list->viewport()->update();
+        });
+        timer->start(250);
+    }
 }
 
 void QuickSwitcherPopup::initWidgets()
@@ -96,19 +108,38 @@ void QuickSwitcherPopup::initWidgets()
     }
 }
 
+void QuickSwitcherPopup::showAllTabs()
+{
+    this->listAllTabs_ = true;
+    this->updateSuggestions(this->ui_.searchEdit->text());
+}
+
 void QuickSwitcherPopup::updateSuggestions(const QString &text)
 {
     this->switcherModel_.clear();
 
     if (text.isEmpty())
     {
+        QSet<SplitContainer *> listed;
         for (auto *page : this->window->getNotebook().getVisitHistoryPages())
         {
             auto *sc = dynamic_cast<SplitContainer *>(page);
-            if (sc != nullptr)
+            if (sc != nullptr && !listed.contains(sc))
             {
                 auto item = std::make_unique<SwitchSplitItem>(sc);
                 this->switcherModel_.addItem(std::move(item));
+                listed.insert(sc);
+            }
+        }
+        if (this->listAllTabs_)
+        {
+            for (auto *sc : openPages(this->window))
+            {
+                if (!listed.contains(sc))
+                {
+                    this->switcherModel_.addItem(
+                        std::make_unique<SwitchSplitItem>(sc));
+                }
             }
         }
     }
