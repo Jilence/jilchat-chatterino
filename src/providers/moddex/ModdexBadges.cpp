@@ -19,9 +19,11 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QRandomGenerator>
+#include <QStringView>
 #include <QUrl>
 
 #include <algorithm>
+#include <cstddef>
 #include <mutex>
 #include <utility>
 
@@ -30,11 +32,11 @@ namespace chatterino {
 namespace {
 
 constexpr auto BADGES_URL = "https://api.moddex.tv/v1/chat-badges";
-constexpr auto IMAGE_HOST = "moddex.tv";
+constexpr QStringView IMAGE_HOST = u"moddex.tv";
 constexpr auto SOCKET_URL = "wss://ws.moddex.tv/";
 constexpr auto SOCKET_TOPIC = "chat_badges";
-constexpr qsizetype MAX_PAYLOAD_SIZE = 8 * 1024 * 1024;
-constexpr std::size_t MAX_SOCKET_MESSAGE = 64 * 1024;
+constexpr qsizetype MAX_PAYLOAD_SIZE = qsizetype{8} * 1024 * 1024;
+constexpr std::size_t MAX_SOCKET_MESSAGE = std::size_t{64} * 1024;
 constexpr int START_DELAY = 3500;
 constexpr int SOCKET_RETRY_FIRST = 5 * 1000;
 constexpr int SOCKET_RETRY_MAX = 5 * 60 * 1000;
@@ -45,6 +47,8 @@ constexpr int SOCKET_RETRY_SPREAD = 3000;
 /// Hands what the socket says to the badges on the GUI thread
 class SocketListener : public WebSocketListener
 {
+    Q_DISABLE_COPY_MOVE(SocketListener)
+
 public:
     SocketListener(QPointer<ModdexBadges> badges, quint64 generation)
         : badges_(std::move(badges))
@@ -100,14 +104,14 @@ bool validImageUrl(const QString &value)
     const QUrl url(value, QUrl::StrictMode);
     return value.size() <= 2048 && url.isValid() &&
            url.scheme() == QStringLiteral("https") &&
-           url.host() == QLatin1String(IMAGE_HOST) && url.userInfo().isEmpty();
+           url.host() == IMAGE_HOST && url.userInfo().isEmpty();
 }
 
 bool validUserId(const QString &id)
 {
     return !id.isEmpty() && id.size() <= 20 &&
            std::ranges::all_of(id, [](QChar c) {
-               return c >= QLatin1Char('0') && c <= QLatin1Char('9');
+               return c >= u'0' && c <= u'9';
            });
 }
 
@@ -407,7 +411,7 @@ void ModdexBadges::socketClosed(quint64 generation)
             : std::min(this->reconnectDelay_ * 2, SOCKET_RETRY_MAX);
     this->reconnectTimer_.start(
         this->reconnectDelay_ +
-        int(QRandomGenerator::global()->bounded(SOCKET_RETRY_SPREAD)));
+        QRandomGenerator::global()->bounded(SOCKET_RETRY_SPREAD));
 }
 
 }  // namespace chatterino
