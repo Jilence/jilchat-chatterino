@@ -55,6 +55,7 @@ public:
         , generation_(generation)
     {
     }
+    ~SocketListener() override = default;
 
     void onOpen() override
     {
