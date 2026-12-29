@@ -1,0 +1,1 @@
+- Fixed The AppImage crashing right after launch on newer Linux distributions. Its bundled libraries were damaged while it was being packaged.

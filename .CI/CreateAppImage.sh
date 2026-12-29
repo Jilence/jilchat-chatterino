@@ -119,6 +119,13 @@ if [ -n "$extra_plugins" ]; then
     extra_plugins_arg="-extra-plugins=$extra_plugins"
 fi
 
+if ! command -v strip >/dev/null 2>&1; then
+    echo "ERROR: strip was not found; refusing to package an unstripped AppImage."
+    exit 1
+fi
+# never strip after linuxdeployqt: strip breaks files changed by patchelf
+strip --strip-unneeded "appdir/usr/bin/$app_executable"
+
 echo "Run LinuxDeployQT"
 host_runtime_exclude_libs="libglib-2.0.so.0,libgobject-2.0.so.0,libgio-2.0.so.0,libgmodule-2.0.so.0,libgthread-2.0.so.0,libffi.so.8,libpcre.so.3,libpcre2-8.so.0,libselinux.so.1,libmount.so.1,libsystemd.so.0,libgcrypt.so.20,libgpg-error.so.0,libcap.so.2,liblz4.so.1,liblzma.so.5,libzstd.so.1,libdbus-1.so.3,libblkid.so.1"
 "$linuxdeployqt_path" \
@@ -133,15 +140,8 @@ host_runtime_exclude_libs="libglib-2.0.so.0,libgobject-2.0.so.0,libgio-2.0.so.0,
 rm -rf appdir/home
 rm -f appdir/AppRun
 
-if ! command -v strip >/dev/null 2>&1; then
-    echo "ERROR: strip was not found; refusing to package an unstripped AppImage."
-    exit 1
-fi
-strip --strip-unneeded "appdir/usr/bin/$app_executable"
-find appdir/usr/bin appdir/usr/lib appdir/usr/plugins \
-    -type f ! -path "appdir/usr/bin/$app_executable" \
-    \( -perm -111 -o -name '*.so' -o -name '*.so.*' \) \
-    -exec strip --strip-unneeded {} + 2>/dev/null || true
+echo "Checking the packaged binaries"
+python3 "$script_dir/check-elf-segments.py" appdir/usr
 
 echo "Run AppImageTool"
 
