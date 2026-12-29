@@ -232,7 +232,6 @@ public:
 
     ModdexBadges *getModdexBadges() override
     {
-        assert(!"getModdexBadges was called without being initialized");
         return nullptr;
     }
 

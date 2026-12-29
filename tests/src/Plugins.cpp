@@ -917,6 +917,7 @@ TEST_F(PluginTest, MessageElementFlag)
                          "BadgeHomiesSupporter=0x80,"
                          "BadgeJilChat=0x400000000000,"
                          "BadgeLimerino=0x1000000000000,"
+                         "BadgeModdex=0x400,"
                          "BadgeMoltorino=0x400000000,"
                          "BadgePredictions=0x4000,"
                          "BadgeSevenTV=0x1000000000,"

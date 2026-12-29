@@ -4458,7 +4458,13 @@ void MessageBuilder::appendModdexBadges(const QString &userID)
     {
         return;
     }
-    if (auto badge = getApp()->getModdexBadges()->getBadge(userID))
+    auto *provider = getApp()->getModdexBadges();
+    if (provider == nullptr)
+    {
+        return;
+    }
+
+    if (auto badge = provider->getBadge(userID))
     {
         this->emplace<BadgeElement>(*badge, MessageElementFlag::BadgeModdex);
         this->message().externalBadges.emplace_back((*badge)->name.string);
