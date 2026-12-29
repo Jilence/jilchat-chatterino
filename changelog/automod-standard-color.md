@@ -1,0 +1,1 @@
+- Fixed the AutoMod highlight color in the standard layout. The color set for AutoMod Caught Messages in Settings > Highlights now also applies when the advanced AutoMod layout is off.

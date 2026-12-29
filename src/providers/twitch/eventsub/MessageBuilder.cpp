@@ -879,6 +879,20 @@ MessagePtr makeAutoModReviewMessage(TwitchChannel *channel,
                         (item.failedAction != automod::ReviewAction::None ||
                          item.secondaryFailed);
 
+    // The background comes from the "AutoMod caught" highlight. Alerts and
+    // sounds are left out: the message is built again for every change.
+    // The marked words stay those AutoMod caught, and /mentions is handled
+    // by the review itself.
+    const auto applyHighlights = [&] {
+        auto autoModMatches = builder->highlightMatches;
+        QVariantMap tagsMap;
+        Communi::TagsRef tags(tagsMap);
+        std::ignore =
+            builder.parseHighlights(tags, item.messageText, {}, channel);
+        builder->highlightMatches = std::move(autoModMatches);
+        builder->flags.unset(MessageFlag::ShowInMentions);
+    };
+
     // What there is to say about a message nothing can be done with right now
     const auto addStatus = [&](FontStyle style) {
         if (pending)
@@ -1009,6 +1023,7 @@ MessagePtr makeAutoModReviewMessage(TwitchChannel *channel,
                               item.reasonSummary % u' ' %
                               automod::reviewStateLabel(item);
         ignoreMatchesOutsideHeldText(builder, heldBegin, heldEnd);
+        applyHighlights();
         return builder.release();
     }
 
@@ -1192,16 +1207,7 @@ MessagePtr makeAutoModReviewMessage(TwitchChannel *channel,
                           automod::reviewStateLabel(item);
     ignoreMatchesOutsideHeldText(builder, heldBegin, heldEnd);
 
-    // The background comes from the "AutoMod caught" highlight. Alerts and
-    // sounds are left out: the message is built again for every change.
-    // The marked words stay those AutoMod caught, and /mentions is handled
-    // by the review itself.
-    auto autoModMatches = builder->highlightMatches;
-    QVariantMap tagsMap;
-    Communi::TagsRef tags(tagsMap);
-    std::ignore = builder.parseHighlights(tags, item.messageText, {}, channel);
-    builder->highlightMatches = std::move(autoModMatches);
-    builder->flags.unset(MessageFlag::ShowInMentions);
+    applyHighlights();
 
     return builder.release();
 }
