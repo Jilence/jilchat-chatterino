@@ -67,7 +67,7 @@ QString bttvEmoteIdFromLink(const QString &code)
     QString id;
     for (const auto byte : bytes)
     {
-        id += QStringLiteral("%1").arg(byte, 2, 16, u'0');
+        id += QStringLiteral("%1").arg(uint{byte}, 2, 16, QChar(u'0'));
     }
     return id;
 }

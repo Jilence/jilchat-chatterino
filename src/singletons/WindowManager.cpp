@@ -437,7 +437,13 @@ void WindowManager::notifyBadgesUpdated(const QString &userID)
     QMetaObject::invokeMethod(
         QCoreApplication::instance(),
         [userID] {
-            if (auto *windows = getApp()->getWindows())
+            // badges can still arrive while the app is closing
+            auto *app = tryGetApp();
+            if (app == nullptr)
+            {
+                return;
+            }
+            if (auto *windows = app->getWindows())
             {
                 windows->badgesUpdated.invoke(userID);
             }
