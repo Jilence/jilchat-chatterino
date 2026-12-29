@@ -1,0 +1,1 @@
+- Fixed an empty window opening while searching the settings. It also took the focus away from the search box.
