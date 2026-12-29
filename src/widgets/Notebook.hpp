@@ -14,12 +14,14 @@
 #include <QList>
 #include <QMenu>
 #include <QMessageBox>
+#include <QPointer>
+#include <QTimer>
 #include <QWidget>
 
 #include <cstdint>
 #include <functional>
 #include <optional>
-#include <span>
+#include <utility>
 #include <vector>
 
 namespace chatterino {
@@ -29,6 +31,7 @@ class SvgButton;
 class Window;
 class DrawnButton;
 class NotebookTab;
+class TabFolder;
 class SplitContainer;
 class ChannelSidebar;
 class LabelButton;
@@ -127,6 +130,23 @@ public:
 
     QWidget *tabAt(QPoint point, int &index, int maxWidth = 2000000000);
     void rearrangePage(QWidget *page, int index);
+    void dragTab(NotebookTab *tab, QPoint point);
+    void finishTabDrag(NotebookTab *tab);
+    void dragFolder(TabFolder *folder, QPoint point);
+
+    const std::vector<TabFolder *> &folders() const;
+    TabFolder *addFolder(const QString &name, const QColor &color,
+                         bool collapsed = false);
+    QColor nextFolderColor() const;
+    void askForNewFolder(NotebookTab *tab, NotebookTab *other = nullptr);
+    void moveToFolder(NotebookTab *tab, TabFolder *folder);
+    void toggleFolder(TabFolder *folder);
+    void dissolveFolder(TabFolder *folder);
+    void closeFolder(TabFolder *folder);
+    void folderChanged();
+    virtual void addPageToFolder(TabFolder * /*folder*/)
+    {
+    }
 
     bool getAllowUserTabManagement() const;
     void setAllowUserTabManagement(bool value);
@@ -135,6 +155,7 @@ public:
     void setShowAddButton(bool value);
 
     void setTabLocation(NotebookTabLocation location);
+    NotebookTabLocation tabLocation() const;
 
     bool isNotebookLayoutLocked() const;
     virtual void setLockNotebookLayout(bool value);
@@ -216,22 +237,8 @@ protected:
     void sortTabsAlphabetically();
 
 private:
-    struct LayoutContext {
-        int left = 0;
-        int right = 0;
-        int bottom = 0;
-        float scale = 0;
-        int tabHeight = 0;
-        int minimumTabAreaSpace = 0;
-        int addButtonWidth = 0;
-        int lineThickness = 0;
-        int tabSpacer = 0;
-
-        int buttonWidth = 0;
-        int buttonHeight = 0;
-
-        std::span<Item> items;
-    };
+    struct LayoutItem;
+    struct LayoutContext;
 
     void performHorizontalLayout(const LayoutContext &ctx, bool animated);
     void performVerticalLayout(const LayoutContext &ctx, bool animated);
@@ -245,7 +252,18 @@ private:
     void applyTabLocation();
     void updateViewWidgets();
     void performSidebarLayout(const std::vector<Item> &items);
-    std::vector<Item> visibleInRow(const std::vector<Item> &items);
+    std::vector<LayoutItem> visibleInRow(const std::vector<Item> &items);
+
+    bool passesFilter(const NotebookTab *tab) const;
+    bool acceptsTab(const NotebookTab *tab) const;
+    bool showsFolders() const;
+    bool isTuckedAway(const NotebookTab *tab) const;
+    void groupFolderItems();
+    std::pair<int, int> folderRange(const TabFolder *folder) const;
+    void pruneFolders();
+    void placeTab(int from, int to, TabFolder *folder);
+    void clearDropTarget();
+    double progressIn(const QRect &rect, QPoint point) const;
     void resizeAddButton();
 
     bool containsPage(QWidget *page) const;
@@ -260,6 +278,13 @@ private:
     size_t visibleButtonCount() const;
 
     QList<Item> items_;
+    std::vector<TabFolder *> folders_;
+
+    QTimer dragHoldTimer_;
+    QPointer<NotebookTab> holdTarget_;
+    QPointer<NotebookTab> mergeTarget_;
+    QPointer<NotebookTab> lastSwapped_;
+    QPointer<TabFolder> dropFolder_;
     QMenu *menu_ = nullptr;
     QWidget *selectedPage_ = nullptr;
 
@@ -312,6 +337,7 @@ public:
     void themeChangedEvent() override;
 
     void addNotebookActionsToMenu(QMenu *menu) override;
+    void addPageToFolder(TabFolder *folder) override;
 
     void forEachSplit(const std::function<void(Split *)> &cb);
 

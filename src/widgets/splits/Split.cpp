@@ -2534,6 +2534,17 @@ void Split::showChangeChannelPopup(const char *dialogTitle, bool empty,
     {
         dialog->setSelectedChannel({});
     }
+
+    auto *container = dynamic_cast<SplitContainer *>(this->parentWidget());
+    auto *notebook = container != nullptr
+                         ? dynamic_cast<Notebook *>(container->parentWidget())
+                         : nullptr;
+    if (empty && notebook != nullptr && container->getTab() != nullptr &&
+        container->getTab()->folder() == nullptr &&
+        container->getSplits().size() == 1)
+    {
+        dialog->offerFolder(notebook->nextFolderColor());
+    }
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(dialogTitle);
     dialog->show();
@@ -2545,7 +2556,14 @@ void Split::showChangeChannelPopup(const char *dialogTitle, bool empty,
             this->setChannel(dialog->getSelectedChannel());
         }
 
+        const auto folder = dialog->selectedFolder();
         callback(dialog->hasSeletedChannel());
+        if (folder)
+        {
+            notebook->moveToFolder(
+                container->getTab(),
+                notebook->addFolder(folder->name, folder->color));
+        }
     });
     this->selectChannelDialog_ = dialog;
 }

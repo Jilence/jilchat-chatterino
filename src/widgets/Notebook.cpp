@@ -25,6 +25,7 @@
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/TabFolder.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
@@ -36,6 +37,7 @@
 #include <QFormLayout>
 #include <QLayout>
 #include <QList>
+#include <QPointer>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QWheelEvent>
@@ -45,9 +47,99 @@
 #include <cstdlib>
 #include <memory>
 #include <ranges>
+#include <span>
 #include <utility>
 
 namespace chatterino {
+
+namespace {
+
+constexpr double DROP_EDGE = 0.25;
+constexpr int DROP_HOLD_MS = 500;
+
+}  // namespace
+
+struct Notebook::LayoutItem {
+    NotebookTab *tab = nullptr;
+    TabFolder *folder = nullptr;
+
+    decltype(auto) with(auto &&action) const
+    {
+        return this->tab != nullptr ? action(*this->tab)
+                                    : action(*this->folder);
+    }
+
+    int minimumTabWidth() const
+    {
+        return this->with([](const auto &widget) {
+            return widget.minimumTabWidth();
+        });
+    }
+
+    void growWidth(int width) const
+    {
+        this->with([&](auto &widget) {
+            widget.growWidth(width);
+        });
+    }
+
+    void queueMove(QPoint to, bool animated) const
+    {
+        this->with([&](auto &widget) {
+            widget.queueMove(to, animated);
+        });
+    }
+
+    void commitMove() const
+    {
+        this->with([](auto &widget) {
+            widget.commitMove();
+        });
+    }
+
+    void moveAnimated(QPoint to, bool animated) const
+    {
+        this->with([&](auto &widget) {
+            widget.moveAnimated(to, animated);
+        });
+    }
+
+    void commitSize(bool notify) const
+    {
+        this->with([&](auto &widget) {
+            widget.commitSize(notify);
+        });
+    }
+
+    void setInLastRow(bool value) const
+    {
+        this->with([&](auto &widget) {
+            widget.setInLastRow(value);
+        });
+    }
+
+    bool isSelected() const
+    {
+        return this->tab != nullptr && this->tab->isSelected();
+    }
+};
+
+struct Notebook::LayoutContext {
+    int left = 0;
+    int right = 0;
+    int bottom = 0;
+    float scale = 0;
+    int tabHeight = 0;
+    int minimumTabAreaSpace = 0;
+    int addButtonWidth = 0;
+    int lineThickness = 0;
+    int tabSpacer = 0;
+
+    int buttonWidth = 0;
+    int buttonHeight = 0;
+
+    std::span<LayoutItem> items;
+};
 
 Notebook::Notebook(QWidget *parent)
     : BaseWidget(parent)
@@ -58,6 +150,16 @@ Notebook::Notebook(QWidget *parent)
                                  },
                                  this))
 {
+    this->dragHoldTimer_.setSingleShot(true);
+    this->dragHoldTimer_.setInterval(DROP_HOLD_MS);
+    QObject::connect(&this->dragHoldTimer_, &QTimer::timeout, this, [this] {
+        this->mergeTarget_ = this->holdTarget_;
+        if (this->mergeTarget_)
+        {
+            this->mergeTarget_->setDropTarget(true);
+        }
+    });
+
     this->addButton_->setHidden(true);
     this->addButton_->enableDrops({"chatterino/split"});
 
@@ -208,6 +310,7 @@ void Notebook::removePage(QWidget *page)
     this->items_[removingIndex].page->deleteLater();
     this->items_[removingIndex].tab->deleteLater();
     this->items_.removeAt(removingIndex);
+    this->pruneFolders();
 
     this->performLayout(true);
     this->afterPageRemoved();
@@ -255,6 +358,11 @@ void Notebook::duplicatePage(QWidget *page)
         tab->setCustomTabColor(item->tab->getCustomTabColor());
     }
     tab->copyHighlightStateAndSourcesFrom(item->tab);
+    if (item->tab->folder() != nullptr)
+    {
+        tab->setFolder(item->tab->folder());
+        this->refresh();
+    }
 
     newContainer->setTab(tab);
 }
@@ -282,7 +390,7 @@ int Notebook::indexOf(QWidget *page) const
 
 int Notebook::visibleIndexOf(QWidget *page) const
 {
-    if (!this->tabVisibilityFilter_)
+    if (!this->tabVisibilityFilter_ && this->folders_.empty())
     {
         return this->indexOf(page);
     }
@@ -292,10 +400,10 @@ int Notebook::visibleIndexOf(QWidget *page) const
     {
         if (item.page == page)
         {
-            assert(this->tabVisibilityFilter_(item.tab));
+            assert(this->acceptsTab(item.tab));
             return i;
         }
-        if (this->tabVisibilityFilter_(item.tab))
+        if (this->acceptsTab(item.tab))
         {
             ++i;
         }
@@ -306,7 +414,7 @@ int Notebook::visibleIndexOf(QWidget *page) const
 
 int Notebook::getVisibleTabCount() const
 {
-    if (!this->tabVisibilityFilter_)
+    if (!this->tabVisibilityFilter_ && this->folders_.empty())
     {
         return this->items_.count();
     }
@@ -314,7 +422,7 @@ int Notebook::getVisibleTabCount() const
     int i = 0;
     for (const auto &item : this->items_)
     {
-        if (this->tabVisibilityFilter_(item.tab))
+        if (this->acceptsTab(item.tab))
         {
             ++i;
         }
@@ -533,7 +641,7 @@ void Notebook::selectIndex(int index, bool focusPage)
 
 void Notebook::selectVisibleIndex(int index, bool focusPage)
 {
-    if (!this->tabVisibilityFilter_)
+    if (!this->tabVisibilityFilter_ && this->folders_.empty())
     {
         this->selectIndex(index, focusPage);
         return;
@@ -542,7 +650,7 @@ void Notebook::selectVisibleIndex(int index, bool focusPage)
     int i = 0;
     for (auto &item : this->items_)
     {
-        if (this->tabVisibilityFilter_(item.tab))
+        if (this->acceptsTab(item.tab))
         {
             if (i == index)
             {
@@ -559,7 +667,7 @@ void Notebook::selectNextTab(bool focusPage, bool recordInHistory)
 {
     const int size = this->items_.size();
 
-    if (!this->tabVisibilityFilter_)
+    if (!this->tabVisibilityFilter_ && this->folders_.empty())
     {
         if (size <= 1)
         {
@@ -577,7 +685,7 @@ void Notebook::selectNextTab(bool focusPage, bool recordInHistory)
     auto index = (startIndex + 1) % size;
     while (index != startIndex)
     {
-        if (this->tabVisibilityFilter_(this->items_[index].tab))
+        if (this->acceptsTab(this->items_[index].tab))
         {
             this->select(this->items_[index].page, focusPage, recordInHistory);
             return;
@@ -590,7 +698,7 @@ void Notebook::selectPreviousTab(bool focusPage, bool recordInHistory)
 {
     const int size = this->items_.size();
 
-    if (!this->tabVisibilityFilter_)
+    if (!this->tabVisibilityFilter_ && this->folders_.empty())
     {
         if (size <= 1)
         {
@@ -613,7 +721,7 @@ void Notebook::selectPreviousTab(bool focusPage, bool recordInHistory)
     auto index = startIndex == 0 ? size - 1 : startIndex - 1;
     while (index != startIndex)
     {
-        if (this->tabVisibilityFilter_(this->items_[index].tab))
+        if (this->acceptsTab(this->items_[index].tab))
         {
             this->select(this->items_[index].page, focusPage, recordInHistory);
             return;
@@ -625,7 +733,7 @@ void Notebook::selectPreviousTab(bool focusPage, bool recordInHistory)
 
 void Notebook::selectLastTab(bool focusPage)
 {
-    if (!this->tabVisibilityFilter_)
+    if (!this->tabVisibilityFilter_ && this->folders_.empty())
     {
         const auto size = this->items_.size();
         if (size <= 1)
@@ -640,7 +748,7 @@ void Notebook::selectLastTab(bool focusPage)
     // find first tab permitted by filter starting from the end
     for (auto it = this->items_.rbegin(); it != this->items_.rend(); ++it)
     {
-        if (this->tabVisibilityFilter_(it->tab))
+        if (this->acceptsTab(it->tab))
         {
             this->select(it->page, focusPage);
             return;
@@ -705,10 +813,478 @@ void Notebook::rearrangePage(QWidget *page, int index)
         return;
     }
 
-    this->items_.move(this->indexOf(page), index);
+    const auto from = this->indexOf(page);
+    const auto *folder = this->items_[from].tab->folder();
+    const auto *target = this->items_[index].tab->folder();
+    if (folder != target)
+    {
+        if (folder != nullptr)
+        {
+            return;
+        }
+        const auto [first, last] = this->folderRange(target);
+        index = from < index ? last : first;
+    }
+    this->items_.move(from, index);
 
     this->performLayout(true);
     this->afterPageMoved();
+}
+
+double Notebook::progressIn(const QRect &rect, QPoint point) const
+{
+    const bool vertical = this->tabLocation_ == NotebookTabLocation::Left ||
+                          this->tabLocation_ == NotebookTabLocation::Right;
+    return vertical ? static_cast<double>(point.y() - rect.top()) /
+                          std::max(1, rect.height())
+                    : static_cast<double>(point.x() - rect.left()) /
+                          std::max(1, rect.width());
+}
+
+void Notebook::placeTab(int from, int to, TabFolder *folder)
+{
+    auto *tab = this->items_[from].tab;
+    this->items_.move(from, to);
+    tab->setFolder(folder);
+    this->pruneFolders();
+    this->performLayout(true);
+    this->updateTabVisibility();
+    this->afterPageMoved();
+}
+
+void Notebook::clearDropTarget()
+{
+    this->dragHoldTimer_.stop();
+    this->holdTarget_ = nullptr;
+    if (this->mergeTarget_)
+    {
+        this->mergeTarget_->setDropTarget(false);
+        this->mergeTarget_ = nullptr;
+    }
+    if (this->dropFolder_)
+    {
+        this->dropFolder_->setDropTarget(false);
+        this->dropFolder_ = nullptr;
+    }
+}
+
+void Notebook::dragTab(NotebookTab *tab, QPoint point)
+{
+    const auto own = tab->getDesiredRect();
+    if (this->isNotebookLayoutLocked() || own.contains(point))
+    {
+        this->clearDropTarget();
+        this->lastSwapped_ = nullptr;
+        return;
+    }
+
+    const auto from = this->indexOf(tab->page);
+    for (auto *folder : this->folders_)
+    {
+        const auto rect = folder->getDesiredRect();
+        if (folder->isHidden() || !rect.contains(point))
+        {
+            continue;
+        }
+        const auto progress = this->progressIn(rect, point);
+        const auto [first, last] = this->folderRange(folder);
+        if (folder == tab->folder())
+        {
+            this->clearDropTarget();
+            if (progress < DROP_EDGE)
+            {
+                this->placeTab(from, first, nullptr);
+            }
+            return;
+        }
+        const bool forward = from < first;
+        if (forward ? folder->collapsed() && progress > 1 - DROP_EDGE
+                    : progress < DROP_EDGE)
+        {
+            this->clearDropTarget();
+            this->placeTab(from, forward ? last : first, nullptr);
+            return;
+        }
+        if (this->dropFolder_ != folder)
+        {
+            this->clearDropTarget();
+            this->dropFolder_ = folder;
+            folder->setDropTarget(true);
+        }
+        return;
+    }
+
+    int index = -1;
+    if (this->tabAt(point, index) == nullptr)
+    {
+        this->clearDropTarget();
+        this->lastSwapped_ = nullptr;
+        const bool vertical = this->tabLocation_ == NotebookTabLocation::Left ||
+                              this->tabLocation_ == NotebookTabLocation::Right;
+        const bool pastEnd =
+            vertical ? point.y() > own.bottom() && point.x() >= own.left() &&
+                           point.x() <= own.right()
+                     : point.x() > own.right() && point.y() >= own.top() &&
+                           point.y() <= own.bottom();
+        if (tab->folder() != nullptr && pastEnd &&
+            from == this->items_.count() - 1)
+        {
+            this->placeTab(from, from, nullptr);
+        }
+        return;
+    }
+
+    auto *target = this->items_[index].tab;
+    if (target == tab)
+    {
+        this->clearDropTarget();
+        return;
+    }
+    if (this->lastSwapped_ != target)
+    {
+        this->lastSwapped_ = nullptr;
+    }
+    if (target->folder() != tab->folder())
+    {
+        this->clearDropTarget();
+        this->placeTab(from, index, target->folder());
+        this->lastSwapped_ = target;
+        return;
+    }
+    if (this->mergeTarget_ == target)
+    {
+        return;
+    }
+    const auto progress = this->progressIn(target->getDesiredRect(), point);
+    if (from < index ? progress > 0.5 : progress < 0.5)
+    {
+        this->clearDropTarget();
+        this->rearrangePage(tab->page, index);
+        this->lastSwapped_ = target;
+        return;
+    }
+    if (target->folder() != nullptr || this->lastSwapped_ == target)
+    {
+        this->clearDropTarget();
+    }
+    else if (this->holdTarget_ != target)
+    {
+        this->clearDropTarget();
+        this->holdTarget_ = target;
+        this->dragHoldTimer_.start();
+    }
+}
+
+void Notebook::finishTabDrag(NotebookTab *tab)
+{
+    const auto folder = this->dropFolder_;
+    const auto target = this->mergeTarget_;
+    this->clearDropTarget();
+    this->lastSwapped_ = nullptr;
+    if (folder)
+    {
+        this->moveToFolder(tab, folder);
+    }
+    else if (target)
+    {
+        QTimer::singleShot(
+            0, this, [this, target, dragged = QPointer<NotebookTab>(tab)] {
+                if (target && dragged)
+                {
+                    this->askForNewFolder(target, dragged);
+                }
+            });
+    }
+}
+
+void Notebook::dragFolder(TabFolder *folder, QPoint point)
+{
+    if (this->isNotebookLayoutLocked() ||
+        folder->getDesiredRect().contains(point))
+    {
+        return;
+    }
+    const auto [first, last] = this->folderRange(folder);
+    std::pair<int, int> target{-1, -1};
+    for (const auto *other : this->folders_)
+    {
+        const auto rect = other->getDesiredRect();
+        if (other == folder || other->isHidden() || !rect.contains(point))
+        {
+            continue;
+        }
+        const auto range = this->folderRange(other);
+        const auto progress = this->progressIn(rect, point);
+        if (first < range.first ? other->collapsed() && progress > 0.5
+                                : progress < 0.5)
+        {
+            target = range;
+        }
+        break;
+    }
+    int index = -1;
+    if (target.first == -1 && this->tabAt(point, index) != nullptr)
+    {
+        const auto *tab = this->items_[index].tab;
+        const auto *other = tab->folder();
+        const auto progress = this->progressIn(tab->getDesiredRect(), point);
+        const bool forward = first < index;
+        if (other == folder || (forward ? progress <= 0.5 : progress >= 0.5))
+        {
+            return;
+        }
+        if (other == nullptr)
+        {
+            target = {index, index};
+        }
+        else if (forward && !other->tabs().empty() &&
+                 other->tabs().back() == tab)
+        {
+            target = this->folderRange(other);
+        }
+    }
+    if (target.first == -1)
+    {
+        return;
+    }
+
+    const auto count = last - first + 1;
+    const auto members = this->items_.mid(first, count);
+    this->items_.remove(first, count);
+    auto position =
+        first < target.first ? target.second - count + 1 : target.first;
+    for (const auto &member : members)
+    {
+        this->items_.insert(position, member);
+        ++position;
+    }
+    this->performLayout(true);
+    this->afterPageMoved();
+}
+
+const std::vector<TabFolder *> &Notebook::folders() const
+{
+    return this->folders_;
+}
+
+TabFolder *Notebook::addFolder(const QString &name, const QColor &color,
+                               bool collapsed)
+{
+    auto *folder =
+        new TabFolder(this, {.name = name, .color = color}, collapsed);
+    this->folders_.push_back(folder);
+    return folder;
+}
+
+QColor Notebook::nextFolderColor() const
+{
+    const auto &presets = tabColorPresets();
+    for (const auto &[name, color] : presets)
+    {
+        if (std::ranges::none_of(this->folders_, [&](const auto *folder) {
+                return folder->color().rgb() == color.rgb();
+            }))
+        {
+            return color;
+        }
+    }
+    return presets[this->folders_.size() % presets.size()].second;
+}
+
+void Notebook::askForNewFolder(NotebookTab *tab, NotebookTab *other)
+{
+    const QPointer<NotebookTab> guard(tab);
+    const QPointer<NotebookTab> otherGuard(other);
+    const auto look =
+        TabFolder::askForLook(this, QStringLiteral("New Folder"),
+                              {.name = {}, .color = this->nextFolderColor()});
+    if (!look || !guard)
+    {
+        return;
+    }
+    auto *folder = this->addFolder(look->name, look->color);
+    this->moveToFolder(tab, folder);
+    if (otherGuard)
+    {
+        this->moveToFolder(otherGuard, folder);
+    }
+}
+
+void Notebook::moveToFolder(NotebookTab *tab, TabFolder *folder)
+{
+    if (tab->folder() == folder)
+    {
+        return;
+    }
+    if (folder != nullptr)
+    {
+        const auto from = this->indexOf(tab->page);
+        const auto last = this->folderRange(folder).second;
+        if (last != -1)
+        {
+            this->items_.move(from, from < last ? last : last + 1);
+        }
+    }
+    tab->setFolder(folder);
+    this->pruneFolders();
+    this->performLayout(true);
+    this->updateTabVisibility();
+    this->afterPageMoved();
+}
+
+void Notebook::toggleFolder(TabFolder *folder)
+{
+    folder->setCollapsed(!folder->collapsed());
+    if (!folder->collapsed())
+    {
+        for (auto *tab : folder->tabs())
+        {
+            if (tab->isHidden())
+            {
+                tab->move(folder->pos());
+            }
+        }
+    }
+    this->performLayout(true);
+    this->updateTabVisibility();
+    this->afterPageMoved();
+}
+
+void Notebook::dissolveFolder(TabFolder *folder)
+{
+    for (const auto &item : this->items_)
+    {
+        if (item.tab->folder() == folder)
+        {
+            item.tab->setFolder(nullptr);
+        }
+    }
+    this->pruneFolders();
+    this->performLayout(true);
+    this->updateTabVisibility();
+    this->afterPageMoved();
+}
+
+void Notebook::closeFolder(TabFolder *folder)
+{
+    const QPointer<TabFolder> guard(folder);
+    const auto [first, last] = this->folderRange(folder);
+    const auto reply = QMessageBox::question(
+        this, QStringLiteral("Close All Tabs in Folder"),
+        QStringLiteral("Are you sure you want to close all %1 tabs in \"%2\"?")
+            .arg(last - first + 1)
+            .arg(folder->name()),
+        QMessageBox::Yes | QMessageBox::Cancel);
+    if (reply != QMessageBox::Yes || !guard)
+    {
+        return;
+    }
+    std::vector<QWidget *> pages;
+    for (const auto &item : this->items_)
+    {
+        if (item.tab->folder() == folder)
+        {
+            pages.push_back(item.page);
+        }
+    }
+    for (auto *page : pages)
+    {
+        this->removePage(page);
+    }
+    this->refresh();
+}
+
+void Notebook::folderChanged()
+{
+    this->refresh();
+    this->afterPageMoved();
+}
+
+std::pair<int, int> Notebook::folderRange(const TabFolder *folder) const
+{
+    int first = -1;
+    int last = -1;
+    for (int i = 0; i < this->items_.count(); ++i)
+    {
+        if (this->items_[i].tab->folder() == folder)
+        {
+            first = first == -1 ? i : first;
+            last = i;
+        }
+    }
+    return {first, last};
+}
+
+void Notebook::groupFolderItems()
+{
+    if (this->folders_.empty())
+    {
+        return;
+    }
+    QList<Item> grouped;
+    grouped.reserve(this->items_.size());
+    std::vector<const TabFolder *> seen;
+    for (const auto &item : this->items_)
+    {
+        const auto *folder = item.tab->folder();
+        if (folder == nullptr)
+        {
+            grouped.push_back(item);
+            continue;
+        }
+        if (std::ranges::find(seen, folder) != seen.end())
+        {
+            continue;
+        }
+        seen.push_back(folder);
+        for (const bool pinned : {true, false})
+        {
+            for (const auto &member : this->items_)
+            {
+                if (member.tab->folder() == folder &&
+                    member.tab->isPinned() == pinned)
+                {
+                    grouped.push_back(member);
+                }
+            }
+        }
+    }
+    this->items_ = std::move(grouped);
+}
+
+void Notebook::pruneFolders()
+{
+    std::erase_if(this->folders_, [this](TabFolder *folder) {
+        if (this->folderRange(folder).first != -1)
+        {
+            return false;
+        }
+        folder->setTabs({});
+        folder->hide();
+        folder->deleteLater();
+        return true;
+    });
+}
+
+bool Notebook::passesFilter(const NotebookTab *tab) const
+{
+    return !this->tabVisibilityFilter_ || this->tabVisibilityFilter_(tab);
+}
+
+bool Notebook::showsFolders() const
+{
+    return this->showTabs_ && this->tabView_ != TabView::CurrentOnly;
+}
+
+bool Notebook::isTuckedAway(const NotebookTab *tab) const
+{
+    return this->showsFolders() && tab->folder() != nullptr &&
+           tab->folder()->collapsed() && !tab->isSelected();
+}
+
+bool Notebook::acceptsTab(const NotebookTab *tab) const
+{
+    return !this->isTuckedAway(tab) && this->passesFilter(tab);
 }
 
 bool Notebook::getAllowUserTabManagement() const
@@ -822,37 +1398,74 @@ void Notebook::resizeEvent(QResizeEvent *)
 
 void Notebook::performLayout(bool animated)
 {
+    this->groupFolderItems();
+
     std::vector<Item> filteredItems;
     filteredItems.reserve(this->items_.size());
-    if (this->tabVisibilityFilter_)
+    std::ranges::copy_if(this->items_, std::back_inserter(filteredItems),
+                         [this](const auto &item) {
+                             return this->passesFilter(item.tab);
+                         });
+    for (auto *folder : this->folders_)
     {
-        std::copy_if(this->items_.begin(), this->items_.end(),
-                     std::back_inserter(filteredItems),
-                     [this](const auto &item) {
-                         return this->tabVisibilityFilter_(item.tab);
-                     });
-    }
-    else
-    {
-        filteredItems.assign(this->items_.begin(), this->items_.end());
+        std::vector<NotebookTab *> members;
+        for (const auto &item : filteredItems)
+        {
+            if (item.tab->folder() == folder)
+            {
+                members.push_back(item.tab);
+            }
+        }
+        folder->setTabs(std::move(members));
     }
 
     this->updateViewWidgets();
     if (this->usesSidebar())
     {
+        for (auto *folder : this->folders_)
+        {
+            folder->hide();
+        }
         this->performSidebarLayout(filteredItems);
         return;
     }
+    std::vector<LayoutItem> layoutItems;
     if (this->showTabs_ && (this->tabView_ == TabView::SingleRow ||
                             this->tabView_ == TabView::CurrentOnly))
     {
-        filteredItems = this->visibleInRow(filteredItems);
+        layoutItems = this->visibleInRow(filteredItems);
+    }
+    else
+    {
+        const TabFolder *previous = nullptr;
+        for (const auto &item : filteredItems)
+        {
+            auto *folder = item.tab->folder();
+            if (folder != nullptr && folder != previous)
+            {
+                layoutItems.push_back({.folder = folder});
+            }
+            previous = folder;
+            if (!this->isTuckedAway(item.tab))
+            {
+                layoutItems.push_back({.tab = item.tab});
+            }
+        }
     }
 
-    for (std::size_t i = 0; i < filteredItems.size(); ++i)
+    for (std::size_t i = 0; i < layoutItems.size(); ++i)
     {
-        filteredItems[i].tab->setVisibleEdgeFlags(
-            i == 0, i + 1 == filteredItems.size());
+        layoutItems[i].with([&](auto &widget) {
+            widget.setVisibleEdgeFlags(i == 0, i + 1 == layoutItems.size());
+        });
+    }
+    for (auto *folder : this->folders_)
+    {
+        folder->setVisible(
+            this->showTabs_ &&
+            std::ranges::any_of(layoutItems, [folder](const auto &item) {
+                return item.folder == folder;
+            }));
     }
 
     const auto scale = this->scale();
@@ -878,7 +1491,7 @@ void Notebook::performLayout(bool animated)
             modernstyle::enabled() ? 0 : std::max(1, static_cast<int>(scale)),
         .buttonWidth = tabHeight,
         .buttonHeight = tabHeight - 1,
-        .items = filteredItems,
+        .items = layoutItems,
     };
 
     if (this->tabLocation_ == NotebookTabLocation::Top ||
@@ -897,6 +1510,10 @@ void Notebook::performLayout(bool animated)
         for (auto &i : this->items_)
         {
             i.tab->raise();
+        }
+        for (auto *folder : this->folders_)
+        {
+            folder->raise();
         }
 
         if (this->showAddButton_)
@@ -944,8 +1561,8 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
 
     if (this->showTabs_)
     {
-        auto layoutWrappedLine = [&](std::span<Item> line, int x, const int y,
-                                     int accumulatedWidth) {
+        auto layoutWrappedLine = [&](std::span<LayoutItem> line, int x,
+                                     const int y, int accumulatedWidth) {
             if (line.empty() || !this->growWrappedNotebookLines ||
                 this->tabView_ != TabView::AllTabs)
             {
@@ -954,22 +1571,22 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
             int widthPerItem = (ctx.right - x - accumulatedWidth) /
                                static_cast<int>(line.size());
 
-            for (Item &item : line.subspan(0, line.size() - 1))
+            for (LayoutItem &item : line.subspan(0, line.size() - 1))
             {
-                int itemWidth = item.tab->minimumTabWidth() + widthPerItem;
-                item.tab->growWidth(itemWidth);
-                item.tab->queueMove(QPoint(x, y), animated);
+                int itemWidth = item.minimumTabWidth() + widthPerItem;
+                item.growWidth(itemWidth);
+                item.queueMove(QPoint(x, y), animated);
                 x += itemWidth + ctx.tabSpacer;
             }
 
-            Item &lastItem = line.back();
+            LayoutItem &lastItem = line.back();
             // The last item gets all the breadcrumbs from rounding down.
             int lastItemWidth = ctx.right - x;
-            lastItem.tab->growWidth(lastItemWidth);
-            lastItem.tab->queueMove(QPoint(x, y), animated);
+            lastItem.growWidth(lastItemWidth);
+            lastItem.queueMove(QPoint(x, y), animated);
         };
 
-        Item *rowStart = ctx.items.empty() ? nullptr : &ctx.items.front();
+        LayoutItem *rowStart = ctx.items.empty() ? nullptr : &ctx.items.front();
         int rowXStart = x;
         for (auto &item : ctx.items)
         {
@@ -978,23 +1595,23 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
             auto isLast = &item == &ctx.items.back();
 
             auto fitsInLine = ((isLast ? ctx.addButtonWidth : 0) + x +
-                               item.tab->minimumTabWidth()) <= ctx.right;
+                               item.minimumTabWidth()) <= ctx.right;
 
             if (!isFirst && !fitsInLine)
             {
                 int accumulatedWidth = x - rowXStart;
                 layoutWrappedLine({rowStart, &item}, rowXStart, y,
                                   accumulatedWidth);
-                y += item.tab->height() * reverse;
+                y += ctx.tabHeight * reverse;
                 x = ctx.left;
                 rowXStart = x;
                 rowStart = &item;
             }
 
             /// Layout tab
-            item.tab->growWidth(0);
-            item.tab->queueMove(QPoint(x, y), animated);
-            x += item.tab->minimumTabWidth() + ctx.tabSpacer;
+            item.growWidth(0);
+            item.queueMove(QPoint(x, y), animated);
+            x += item.minimumTabWidth() + ctx.tabSpacer;
         }
 
         /// Update which tabs are in the last row
@@ -1005,9 +1622,9 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
             {
                 inLastRow = true;
             }
-            item.tab->setInLastRow(inLastRow);
-            item.tab->commitSize(false);
-            item.tab->commitMove();
+            item.setInLastRow(inLastRow);
+            item.commitSize(false);
+            item.commitMove();
         }
 
         // move misc buttons
@@ -1157,7 +1774,7 @@ void Notebook::performVerticalLayout(const LayoutContext &ctx, bool animated)
             for (int i = tabStart; i < tabEnd; i++)
             {
                 largestWidth =
-                    std::max(ctx.items[i].tab->minimumTabWidth(), largestWidth);
+                    std::max(ctx.items[i].minimumTabWidth(), largestWidth);
             }
 
             if (isLastColumn && this->showAddButton_)
@@ -1195,10 +1812,10 @@ void Notebook::performVerticalLayout(const LayoutContext &ctx, bool animated)
                 auto item = ctx.items[i];
 
                 /// Layout tab
-                item.tab->growWidth(largestWidth);
-                item.tab->commitSize(false);
-                item.tab->moveAnimated(QPoint(x, y), animated);
-                item.tab->setInLastRow(isLastColumn);
+                item.growWidth(largestWidth);
+                item.commitSize(false);
+                item.moveAnimated(QPoint(x, y), animated);
+                item.setInLastRow(isLastColumn);
                 y += ctx.tabHeight + ctx.tabSpacer;
             }
 
@@ -1323,6 +1940,11 @@ void Notebook::setTabLocation(NotebookTabLocation location)
     this->applyTabLocation();
 }
 
+NotebookTabLocation Notebook::tabLocation() const
+{
+    return this->tabLocation_;
+}
+
 NotebookTabLocation Notebook::effectiveTabLocation() const
 {
     switch (this->tabView_)
@@ -1388,6 +2010,9 @@ void Notebook::updateViewWidgets()
         this->sidebar_->onSelected = [this](NotebookTab *tab) {
             this->select(tab->page);
         };
+        this->sidebar_->onFolderToggled = [this](TabFolder *folder) {
+            this->toggleFolder(folder);
+        };
         this->sidebar_->onAdd = [this] {
             this->addButton_->leftClicked();
         };
@@ -1452,7 +2077,7 @@ void Notebook::performSidebarLayout(const std::vector<Item> &items)
     }
 }
 
-std::vector<Notebook::Item> Notebook::visibleInRow(
+std::vector<Notebook::LayoutItem> Notebook::visibleInRow(
     const std::vector<Item> &items)
 {
     if (this->overflowButton_ == nullptr)
@@ -1464,26 +2089,42 @@ std::vector<Notebook::Item> Notebook::visibleInRow(
                          });
     }
 
-    std::vector<Item> sorted;
+    std::vector<LayoutItem> sorted;
     const auto collect = [&](auto &&matches) {
         for (const auto &item : items)
         {
             if (matches(item.tab))
             {
-                sorted.push_back(item);
+                sorted.push_back({.tab = item.tab});
             }
         }
     };
     if (this->tabView_ == TabView::SingleRow)
     {
         collect([](const NotebookTab *tab) {
-            return tab->isPinned();
+            return tab->folder() == nullptr && tab->isPinned();
+        });
+        const TabFolder *previous = nullptr;
+        for (const auto &item : items)
+        {
+            auto *folder = item.tab->folder();
+            if (folder != nullptr && folder != previous)
+            {
+                sorted.push_back({.folder = folder});
+            }
+            previous = folder;
+            if (folder != nullptr && !this->isTuckedAway(item.tab))
+            {
+                sorted.push_back({.tab = item.tab});
+            }
+        }
+        collect([](const NotebookTab *tab) {
+            return tab->folder() == nullptr && !tab->isPinned() &&
+                   tab->isLive();
         });
         collect([](const NotebookTab *tab) {
-            return !tab->isPinned() && tab->isLive();
-        });
-        collect([](const NotebookTab *tab) {
-            return !tab->isPinned() && !tab->isLive() && tab->isSelected();
+            return tab->folder() == nullptr && !tab->isPinned() &&
+                   !tab->isLive() && tab->isSelected();
         });
     }
     else
@@ -1503,17 +2144,17 @@ std::vector<Notebook::Item> Notebook::visibleInRow(
                      (this->showAddButton_ ? height : 0) - overflowWidth;
     for (const auto &item : sorted)
     {
-        if (item.tab->isSelected())
+        if (item.folder != nullptr || item.isSelected())
         {
-            available -= item.tab->minimumTabWidth() + spacer;
+            available -= item.minimumTabWidth() + spacer;
         }
     }
 
-    std::vector<Item> visible;
+    std::vector<LayoutItem> visible;
     for (const auto &item : sorted)
     {
-        const auto width = item.tab->minimumTabWidth() + spacer;
-        if (item.tab->isSelected())
+        const auto width = item.minimumTabWidth() + spacer;
+        if (item.folder != nullptr || item.isSelected())
         {
             visible.push_back(item);
         }
@@ -1530,7 +2171,7 @@ std::vector<Notebook::Item> Notebook::visibleInRow(
             std::ranges::any_of(visible, [&item](const auto &other) {
                 return other.tab == item.tab;
             });
-        if (!shown)
+        if (!shown && !this->isTuckedAway(item.tab))
         {
             this->overflowTabs_.push_back(item.tab);
         }
@@ -1694,12 +2335,7 @@ bool Notebook::shouldShowTab(const NotebookTab *tab) const
         return false;
     }
 
-    if (this->tabVisibilityFilter_)
-    {
-        return this->tabVisibilityFilter_(tab);
-    }
-
-    return true;
+    return this->acceptsTab(tab);
 }
 
 void Notebook::sortTabsAlphabetically()
@@ -1707,9 +2343,23 @@ void Notebook::sortTabsAlphabetically()
     assert(!this->isNotebookLayoutLocked() &&
            "sortTabsAlphabetically called while notebook layout is locked");
     std::ranges::sort(this->items_, [](const Item &a, const Item &b) {
-        const QString &lhs = a.tab->getTitle();
-        const QString &rhs = b.tab->getTitle();
-        return lhs.compare(rhs, Qt::CaseInsensitive) < 0;
+        const auto *lhsFolder = a.tab->folder();
+        const auto *rhsFolder = b.tab->folder();
+        const QString &lhs =
+            lhsFolder != nullptr ? lhsFolder->name() : a.tab->getTitle();
+        const QString &rhs =
+            rhsFolder != nullptr ? rhsFolder->name() : b.tab->getTitle();
+        const auto order = lhs.compare(rhs, Qt::CaseInsensitive);
+        if (order != 0)
+        {
+            return order < 0;
+        }
+        if (lhsFolder != rhsFolder)
+        {
+            return std::less<>{}(lhsFolder, rhsFolder);
+        }
+        return a.tab->getTitle().compare(b.tab->getTitle(),
+                                         Qt::CaseInsensitive) < 0;
     });
 
     this->performLayout(true);
@@ -2085,6 +2735,11 @@ SplitContainer *SplitNotebook::addPage(bool select)
     container->setTab(tab);
     tab->setParent(this);
     return container;
+}
+
+void SplitNotebook::addPageToFolder(TabFolder *folder)
+{
+    this->moveToFolder(this->addPage(true)->getTab(), folder);
 }
 
 SplitContainer *SplitNotebook::getOrAddSelectedPage()

@@ -769,7 +769,23 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
 
 bool SelectChannelDialog::hasSeletedChannel() const
 {
-    return this->hasSelectedChannel_;
+    return this->hasSelectedChannel_ && !this->selectedFolder();
+}
+
+void SelectChannelDialog::offerFolder(const QColor &color)
+{
+    this->ui_.folderPage = new TabFolderEditor({.name = {}, .color = color});
+    this->ui_.notebook->addPage(this->ui_.folderPage, "Folder");
+}
+
+std::optional<TabFolder::Look> SelectChannelDialog::selectedFolder() const
+{
+    if (!this->hasSelectedChannel_ || this->ui_.folderPage == nullptr ||
+        this->ui_.notebook->getSelectedPage() != this->ui_.folderPage)
+    {
+        return std::nullopt;
+    }
+    return this->ui_.folderPage->look();
 }
 
 bool SelectChannelDialog::EventFilter::eventFilter(QObject *watched,

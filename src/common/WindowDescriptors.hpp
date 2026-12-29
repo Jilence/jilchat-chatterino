@@ -137,10 +137,17 @@ struct TabDescriptor {
     bool highlightsEnabled_{true};
     bool alwaysShow_{false};
     bool pinned_{false};
+    int folder_{-1};
 
     std::optional<NodeDescriptor> rootNode_;
 
     static TabDescriptor loadFromJSON(const QJsonObject &tabObj);
+};
+
+struct TabFolderDescriptor {
+    QString name_;
+    QString color_;
+    bool collapsed_{false};
 };
 
 struct WindowDescriptor {
@@ -157,6 +164,7 @@ struct WindowDescriptor {
     std::optional<size_t> popupID;
 
     std::vector<TabDescriptor> tabs_;
+    std::vector<TabFolderDescriptor> folders_;
 };
 
 class WindowLayout

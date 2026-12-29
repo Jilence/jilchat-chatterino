@@ -15,6 +15,7 @@
 namespace chatterino {
 
 class NotebookTab;
+class TabFolder;
 
 class ChannelSidebar : public BaseWidget
 {
@@ -25,6 +26,7 @@ public:
     int preferredWidth(bool onlyPictures) const;
 
     std::function<void(NotebookTab *)> onSelected;
+    std::function<void(TabFolder *)> onFolderToggled;
     std::function<void()> onAdd;
     std::function<void()> onSearch;
 
@@ -42,6 +44,7 @@ private:
     enum class RowType {
         Header,
         OfflineHeader,
+        Folder,
         Tab,
     };
 
@@ -49,6 +52,7 @@ private:
         RowType type = RowType::Tab;
         QString title;
         NotebookTab *tab = nullptr;
+        TabFolder *folder = nullptr;
         int top = 0;
         int height = 0;
     };
@@ -69,6 +73,7 @@ private:
     std::optional<size_t> rowAt(const QPoint &position) const;
     Action actionAt(const QPoint &position) const;
     void paintRow(QPainter &painter, const Row &row, bool hovered) const;
+    void paintFolder(QPainter &painter, const Row &row, bool hovered) const;
     void paintFooter(QPainter &painter) const;
 
     std::vector<NotebookTab *> tabs_;

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "widgets/BaseWindow.hpp"
+#include "widgets/helper/TabFolder.hpp"
 
 #include <pajlada/signals/signal.hpp>
 #include <QCheckBox>
@@ -54,6 +55,9 @@ public:
     void setSelectedChannel(std::optional<IndirectChannel> channel_);
     IndirectChannel getSelectedChannel() const;
     bool hasSeletedChannel() const;
+
+    void offerFolder(const QColor &color);
+    std::optional<TabFolder::Look> selectedFolder() const;
 
     pajlada::Signals::NoArgSignal closed;
 
@@ -115,6 +119,7 @@ private:
         QWidget *tiktokPage;
         QWidget *multiPage;
         QWidget *playerPage;
+        TabFolderEditor *folderPage;
     } ui_{};
 
     EventFilter tabFilter_;

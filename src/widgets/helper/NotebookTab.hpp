@@ -13,6 +13,7 @@
 #include <pajlada/signals/signalholder.hpp>
 #include <QColor>
 #include <QMenu>
+#include <QPainterPath>
 #include <QPropertyAnimation>
 #include <QTimer>
 #include <QVariantAnimation>
@@ -26,8 +27,15 @@ namespace chatterino {
 
 int notebookTabHeight();
 
+class Theme;
+
+QPainterPath classicTabPath(const QRect &rect, NotebookTabLocation location,
+                            float scale, const Theme &theme, bool first,
+                            bool last);
+
 class SplitContainer;
 class Paint;
+class TabFolder;
 class TwitchChannel;
 
 class NotebookTab : public Button
@@ -120,6 +128,9 @@ public:
     bool alwaysShow() const;
     void setPinned(bool value);
     bool isPinned() const;
+    void setFolder(TabFolder *folder);
+    TabFolder *folder() const;
+    void setDropTarget(bool value);
     TwitchChannel *pictureChannel() const;
     void showContextMenu(QPoint position);
     void askToClose();
@@ -162,6 +173,7 @@ protected:
 
 private:
     void showRenameDialog();
+    void fillFolderMenu(QMenu *menu);
 
     bool hasXButton() const;
     bool shouldDrawXButton() const;
@@ -243,6 +255,8 @@ private:
     bool isLive_{};
     bool pinned_ = false;
     QAction *pinAction_{};
+    TabFolder *folder_ = nullptr;
+    bool dropTarget_ = false;
     bool isRerun_{};
 
     Sound sound_ = Sound::None;

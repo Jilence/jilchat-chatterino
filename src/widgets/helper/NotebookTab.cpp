@@ -23,6 +23,7 @@
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/helper/ChannelAvatars.hpp"
 #include "widgets/helper/ModernStyle.hpp"
+#include "widgets/helper/TabFolder.hpp"
 #include "widgets/helper/Transitions.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/splits/DraggedSplit.hpp"
@@ -46,12 +47,14 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPointer>
 #include <QPolygonF>
 #include <QTimer>
 #include <QToolTip>
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -254,28 +257,38 @@ QColor tabColorFill(QColor color, bool selected, bool windowFocused)
 /// Most colors shown in the tab line.
 constexpr size_t MAX_HIGHLIGHT_LINE_COLORS = 5;
 
-QIcon tabColorIcon(QColor color)
-{
-    QPixmap pixmap(18, 18);
-    pixmap.fill(Qt::transparent);
-
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    color.setAlpha(210);
-    painter.setBrush(color);
-    painter.setPen(QColor(255, 255, 255, 70));
-    painter.drawRoundedRect(QRectF(3, 3, 12, 12), 3, 3);
-
-    return QIcon(pixmap);
-}
-
 QColor opaqueTabColor(QColor color)
 {
     color.setAlpha(255);
     return color;
 }
 }  // namespace
+
+QPainterPath classicTabPath(const QRect &rect, NotebookTabLocation location,
+                            float scale, const Theme &theme, bool first,
+                            bool last)
+{
+    const auto &appearance = theme.customization;
+    const auto radius =
+        std::min(appearance.tabCornerRadius * scale, 10.0F * scale);
+    const bool individual = appearance.tabShape == ThemeTabShape::Individual;
+    auto shape = QRectF(rect);
+    if (individual)
+    {
+        const auto gap = appearance.tabSpacing * scale;
+        if (location == NotebookTabLocation::Top ||
+            location == NotebookTabLocation::Bottom)
+        {
+            shape.adjust(gap / 2, 0, -gap / 2, 0);
+        }
+        else
+        {
+            shape.adjust(0, gap / 2, 0, -gap / 2);
+        }
+    }
+    return tabBackgroundPath(shape, location, radius, individual || first,
+                             individual || last);
+}
 
 NotebookTab::NotebookTab(Notebook *notebook)
     : Button(notebook)
@@ -447,6 +460,11 @@ NotebookTab::NotebookTab(Notebook *notebook)
                      });
     this->menu_.addAction(this->pinAction_);
 
+    auto *folderMenu = this->menu_.addMenu("Folder");
+    QObject::connect(folderMenu, &QMenu::aboutToShow, this, [this, folderMenu] {
+        this->fillFolderMenu(folderMenu);
+    });
+
     this->menu_.setToolTipsVisible(true);
 
     this->menu_.addSeparator();
@@ -454,13 +472,7 @@ NotebookTab::NotebookTab(Notebook *notebook)
     this->notebook_->addNotebookActionsToMenu(&this->menu_);
 
     auto *tabColorMenu = this->menu_.addMenu("Tab Color");
-    const std::vector<std::pair<QString, QColor>> tabColorPresets = {
-        {"Blue", QColor(91, 157, 255)},  {"Orange", QColor(255, 148, 67)},
-        {"Red", QColor(244, 91, 91)},    {"Yellow", QColor(244, 190, 72)},
-        {"Green", QColor(76, 196, 120)}, {"Purple", QColor(172, 123, 255)},
-        {"Pink", QColor(238, 95, 161)},  {"Cyan", QColor(73, 205, 214)},
-    };
-    for (const auto &[name, color] : tabColorPresets)
+    for (const auto &[name, color] : tabColorPresets())
     {
         auto *action = tabColorMenu->addAction(tabColorIcon(color), name);
         QObject::connect(action, &QAction::triggered, this, [this, color] {
@@ -1421,6 +1433,55 @@ bool NotebookTab::isPinned() const
     return this->pinned_;
 }
 
+void NotebookTab::setFolder(TabFolder *folder)
+{
+    this->folder_ = folder;
+    this->update();
+}
+
+TabFolder *NotebookTab::folder() const
+{
+    return this->folder_;
+}
+
+void NotebookTab::setDropTarget(bool value)
+{
+    this->dropTarget_ = value;
+    this->update();
+}
+
+void NotebookTab::fillFolderMenu(QMenu *menu)
+{
+    menu->clear();
+    for (auto *folder : this->notebook_->folders())
+    {
+        auto name = folder->name();
+        auto *action = menu->addAction(tabColorIcon(folder->color()),
+                                       name.replace(u'&', u"&&"_s));
+        action->setEnabled(folder != this->folder_);
+        QObject::connect(action, &QAction::triggered, this,
+                         [this, target = QPointer<TabFolder>(folder)] {
+                             if (target)
+                             {
+                                 this->notebook_->moveToFolder(this, target);
+                             }
+                         });
+    }
+    if (!menu->isEmpty())
+    {
+        menu->addSeparator();
+    }
+    menu->addAction(u"New Folder…"_s, this, [this] {
+        this->notebook_->askForNewFolder(this);
+    });
+    if (this->folder_ != nullptr)
+    {
+        menu->addAction(u"Remove from Folder"_s, this, [this] {
+            this->notebook_->moveToFolder(this, nullptr);
+        });
+    }
+}
+
 TwitchChannel *NotebookTab::pictureChannel() const
 {
     auto *container = dynamic_cast<SplitContainer *>(this->page);
@@ -1810,30 +1871,11 @@ void NotebookTab::paintEvent(QPaintEvent *)
                 break;
         }
 
-        const auto &appearance = this->theme->customization;
-        const auto tabRadius =
-            std::min(appearance.tabCornerRadius * scale, 10.0F * scale);
-        const bool individual =
-            appearance.tabShape == ThemeTabShape::Individual;
-        auto shapedRect = QRectF(bgRect);
-        if (individual)
-        {
-            const auto gap = appearance.tabSpacing * scale;
-            if (this->tabLocation_ == NotebookTabLocation::Top ||
-                this->tabLocation_ == NotebookTabLocation::Bottom)
-            {
-                shapedRect.adjust(gap / 2, 0, -gap / 2, 0);
-            }
-            else
-            {
-                shapedRect.adjust(0, gap / 2, 0, -gap / 2);
-            }
-        }
         const auto backgroundPath =
-            tabBackgroundPath(shapedRect, this->tabLocation_, tabRadius,
-                              individual || this->isFirstVisible_,
-                              individual || this->isLastVisible_);
-        painter.setRenderHint(QPainter::Antialiasing, tabRadius > 0);
+            classicTabPath(bgRect, this->tabLocation_, scale, *this->theme,
+                           this->isFirstVisible_, this->isLastVisible_);
+        painter.setRenderHint(QPainter::Antialiasing,
+                              this->theme->customization.tabCornerRadius > 0);
         painter.fillPath(backgroundPath, tabBackground);
 
         if (fillWithHighlight)
@@ -2114,6 +2156,17 @@ void NotebookTab::paintEvent(QPaintEvent *)
         }
         painter.fillRect(borderRect, app->getThemes()->window.background);
     }
+
+    if (this->folder_ != nullptr)
+    {
+        TabFolder::paintLine(painter, this->rect(), this->tabLocation_,
+                             this->folder_->color());
+    }
+    if (this->dropTarget_)
+    {
+        TabFolder::paintDropTarget(painter, this->rect(), scale,
+                                   this->notebook_->nextFolderColor());
+    }
 }
 
 bool NotebookTab::hasXButton() const
@@ -2210,7 +2263,10 @@ void NotebookTab::mouseReleaseEvent(QMouseEvent *event)
         return;
     }
 
-    this->mouseDown_ = false;
+    if (std::exchange(this->mouseDown_, false))
+    {
+        this->notebook_->finishTabDrag(this);
+    }
 
     if (event->button() == Qt::MiddleButton &&
         this->notebook_->getAllowUserTabManagement())
@@ -2387,17 +2443,9 @@ void NotebookTab::mouseMoveEvent(QMouseEvent *event)
 
     QPoint relPoint = this->mapToParent(event->pos());
 
-    if (this->mouseDown_ && !this->getDesiredRect().contains(relPoint) &&
-        this->notebook_->getAllowUserTabManagement())
+    if (this->mouseDown_ && this->notebook_->getAllowUserTabManagement())
     {
-        int index;
-        QWidget *clickedPage =
-            this->notebook_->tabAt(relPoint, index, this->width());
-
-        if (clickedPage != nullptr && clickedPage != this->page)
-        {
-            this->notebook_->rearrangePage(this->page, index);
-        }
+        this->notebook_->dragTab(this, relPoint);
     }
 
     Button::mouseMoveEvent(event);
@@ -2411,6 +2459,10 @@ void NotebookTab::wheelEvent(QWheelEvent *event)
 void NotebookTab::update()
 {
     Button::update();
+    if (this->folder_ != nullptr)
+    {
+        this->folder_->update();
+    }
     this->notebook_->tabUpdated();
 }
 

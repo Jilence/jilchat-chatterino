@@ -15,6 +15,7 @@
 #include "widgets/helper/ChannelAvatars.hpp"
 #include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/TabFolder.hpp"
 
 #include <QHelpEvent>
 #include <QMouseEvent>
@@ -99,9 +100,17 @@ void ChannelSidebar::rebuild()
     std::vector<NotebookTab *> live;
     std::vector<NotebookTab *> other;
     std::vector<NotebookTab *> offline;
+    std::vector<TabFolder *> folders;
     for (auto *tab : this->tabs_)
     {
-        if (tab->isPinned())
+        if (auto *folder = tab->folder())
+        {
+            if (std::ranges::find(folders, folder) == folders.end())
+            {
+                folders.push_back(folder);
+            }
+        }
+        else if (tab->isPinned())
         {
             pinned.push_back(tab);
         }
@@ -157,6 +166,22 @@ void ChannelSidebar::rebuild()
         }
     };
     addSection(QStringLiteral("Pinned"), pinned);
+    if (!folders.empty() && !this->rows_.empty())
+    {
+        add(RowType::Header, {}, nullptr, DIVIDER_HEIGHT);
+    }
+    for (auto *folder : folders)
+    {
+        add(RowType::Folder, folder->name(), nullptr, rowHeight);
+        this->rows_.back().folder = folder;
+        for (auto *tab : folder->tabs())
+        {
+            if (!folder->collapsed() || tab->isSelected())
+            {
+                add(RowType::Tab, {}, tab, rowHeight);
+            }
+        }
+    }
     addSection(QStringLiteral("Live"), live);
     addSection(QStringLiteral("Other"), other);
     if (!offline.empty())
@@ -251,6 +276,11 @@ void ChannelSidebar::paintRow(QPainter &painter, const Row &row,
     const QRect rect(0, row.top - this->offset_, this->width(), row.height);
     const auto fonts = getApp()->getFonts();
 
+    if (row.type == RowType::Folder)
+    {
+        this->paintFolder(painter, row, hovered);
+        return;
+    }
     if (row.type != RowType::Tab)
     {
         painter.setFont(fonts->getFont(FontStyle::UiMedium, this->scale()));
@@ -294,6 +324,12 @@ void ChannelSidebar::paintRow(QPainter &painter, const Row &row,
     }
 
     const auto *tab = row.tab;
+    if (tab->folder() != nullptr)
+    {
+        painter.fillRect(QRect(this->px(2), rect.top(),
+                               std::max(2, this->px(2)), rect.height()),
+                         tab->folder()->color());
+    }
     const bool selected = tab->isSelected();
     const bool highlighted =
         tab->highlightState() == HighlightState::Highlighted;
@@ -380,6 +416,90 @@ void ChannelSidebar::paintRow(QPainter &painter, const Row &row,
             painter.fontMetrics().elidedText(tab->getTitle(), Qt::ElideRight,
                                              textRect.width()));
     }
+}
+
+void ChannelSidebar::paintFolder(QPainter &painter, const Row &row,
+                                 bool hovered) const
+{
+    const auto colors = modernstyle::colors(*this->theme);
+    const auto *folder = row.folder;
+    const QRect rect(0, row.top - this->offset_, this->width(), row.height);
+    const auto state =
+        folder->collapsed() ? folder->highlightState() : HighlightState::None;
+    const auto textColor = state != HighlightState::None || hovered
+                               ? colors.text
+                               : colors.mutedText;
+    if (hovered)
+    {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(colors.surface);
+        painter.drawRoundedRect(
+            QRectF(rect).adjusted(this->px(6), this->px(1), -this->px(6),
+                                  -this->px(1)),
+            this->px(8), this->px(8));
+    }
+
+    const auto size = this->px(this->onlyPictures_ ? 32 : 24);
+    const QRectF tile(
+        this->onlyPictures_ ? (rect.width() - size) / 2 : this->px(12),
+        rect.top() + (rect.height() - size) / 2.0, size, size);
+    folder->paintTile(painter, tile);
+
+    if (folder->isLive() && getSettings()->showTabLive)
+    {
+        const auto dot = this->px(8);
+        painter.setPen(QPen(colors.base, this->px(2)));
+        painter.setBrush(this->theme->tabs.liveIndicator);
+        painter.drawEllipse(QRectF(tile.right() - dot + this->px(2),
+                                   tile.bottom() - dot + this->px(2), dot,
+                                   dot));
+    }
+    if (state == HighlightState::Highlighted ||
+        (state == HighlightState::NewMessage && this->onlyPictures_))
+    {
+        const auto dot = this->px(6);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(state == HighlightState::Highlighted
+                             ? this->theme->tabs.highlighted.line.regular
+                             : colors.text);
+        painter.drawEllipse(QRectF(
+            this->onlyPictures_ ? this->px(1) : rect.width() - this->px(36),
+            rect.top() + (rect.height() - dot) / 2.0, dot, dot));
+    }
+    if (this->onlyPictures_)
+    {
+        return;
+    }
+
+    const double unit = this->px(4);
+    const QPointF center(rect.width() - this->px(16), rect.center().y() + 0.5);
+    QPainterPath chevron;
+    if (folder->collapsed())
+    {
+        chevron.moveTo(center + QPointF(-unit / 2, -unit));
+        chevron.lineTo(center + QPointF(unit / 2, 0));
+        chevron.lineTo(center + QPointF(-unit / 2, unit));
+    }
+    else
+    {
+        chevron.moveTo(center + QPointF(-unit, -unit / 2));
+        chevron.lineTo(center + QPointF(0, unit / 2));
+        chevron.lineTo(center + QPointF(unit, -unit / 2));
+    }
+    painter.setPen(textColor);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawPath(chevron);
+
+    painter.setFont(
+        getApp()->getFonts()->getFont(FontStyle::UiTabs, this->scale()));
+    const auto count = QStringLiteral("  %1").arg(folder->tabs().size());
+    const auto textRect = rect.adjusted(this->px(43), 0, -this->px(40), 0);
+    const auto metrics = painter.fontMetrics();
+    painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
+                     metrics.elidedText(
+                         row.title, Qt::ElideRight,
+                         textRect.width() - metrics.horizontalAdvance(count)) +
+                         count);
 }
 
 void ChannelSidebar::paintFooter(QPainter &painter) const
@@ -545,6 +665,18 @@ void ChannelSidebar::mousePressEvent(QMouseEvent *event)
         {
             getSettings()->tabSidebarHideOffline =
                 !getSettings()->tabSidebarHideOffline;
+        }
+        return;
+    }
+    if (row.type == RowType::Folder)
+    {
+        if (event->button() == Qt::LeftButton)
+        {
+            this->onFolderToggled(row.folder);
+        }
+        else if (event->button() == Qt::RightButton)
+        {
+            row.folder->showContextMenu(event->globalPosition().toPoint());
         }
         return;
     }

@@ -30,6 +30,7 @@
 #include "widgets/dialogs/SettingsDialog.hpp"
 #include "widgets/FramelessEmbedWindow.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/TabFolder.hpp"
 #include "widgets/Notebook.hpp"
 #include "widgets/OverlayWindow.hpp"
 #include "widgets/splits/Split.hpp"
@@ -53,6 +54,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <map>
 #include <optional>
 
 using namespace Qt::Literals;
@@ -967,10 +969,32 @@ void WindowManager::save()
 
             bool isSelected = window->getNotebook().getSelectedPage() == tab;
             WindowManager::encodeTab(tab, isSelected, tabObj);
+            const auto &folders = window->getNotebook().folders();
+            const auto folder =
+                std::ranges::find(folders, tab->getTab()->folder());
+            if (folder != folders.end())
+            {
+                tabObj.insert("folder",
+                              static_cast<int>(folder - folders.begin()));
+            }
             tabsArr.append(tabObj);
         }
 
         windowObj.insert("tabs", tabsArr);
+
+        QJsonArray foldersArr;
+        for (const auto *folder : window->getNotebook().folders())
+        {
+            foldersArr.append(QJsonObject{
+                {"name", folder->name()},
+                {"color", folder->color().name()},
+                {"collapsed", folder->collapsed()},
+            });
+        }
+        if (!foldersArr.isEmpty())
+        {
+            windowObj.insert("folders", foldersArr);
+        }
         windowArr.append(windowObj);
     }
 
@@ -1280,6 +1304,7 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
         }
 
         // open tabs
+        std::map<int, TabFolder *> folders;
         for (const auto &tab : windowData.tabs_)
         {
             SplitContainer *page = window.getNotebook().addPage(false);
@@ -1311,6 +1336,24 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
 
             page->getTab()->setAlwaysShow(tab.alwaysShow_);
             page->getTab()->setPinned(tab.pinned_);
+
+            if (tab.folder_ >= 0 &&
+                tab.folder_ < static_cast<int>(windowData.folders_.size()))
+            {
+                auto &folder = folders[tab.folder_];
+                if (folder == nullptr)
+                {
+                    const auto &saved =
+                        windowData.folders_[static_cast<size_t>(tab.folder_)];
+                    const QColor color(saved.color_);
+                    folder = window.getNotebook().addFolder(
+                        saved.name_,
+                        color.isValid() ? color
+                                        : tabColorPresets().front().second,
+                        saved.collapsed_);
+                }
+                window.getNotebook().moveToFolder(page->getTab(), folder);
+            }
 
             if (tab.rootNode_)
             {

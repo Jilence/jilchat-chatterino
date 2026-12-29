@@ -81,6 +81,17 @@ struct Shadow {
     Rgba color;
 };
 
+/// What fills the stroke instead of its color.
+struct StrokeFill {
+    /// The paint itself, shifted by hue, saturate and brightness; otherwise
+    /// the baked loop of an effect over the stroke's color.
+    bool paint = false;
+    double hue = 0;
+    double saturate = 1;
+    double brightness = 1;
+    QString asset;
+};
+
 struct Key {
     double t = 0;
     double num = 0;
@@ -108,6 +119,7 @@ struct Doc {
     std::vector<Layer> layers;
     std::vector<Shadow> shadows;
     std::optional<Shadow> stroke;  // x = width, color
+    std::optional<StrokeFill> strokeFill;
     double hue = 0;
     double saturate = 1;
     double brightness = 1;
@@ -170,7 +182,8 @@ public:
         {
             return look->animatesWithImages();
         }
-        return this->texture_ != nullptr || !this->loops_.empty();
+        return this->texture_ != nullptr || !this->loops_.empty() ||
+               this->strokeLoop_ != nullptr;
     }
     bool shadowsEnabled() const override;
     qreal overflow(float scale) const override;
@@ -281,6 +294,9 @@ private:
     bool textureTiles_ = false;
     /// Baked shader loops by layer id.
     std::unordered_map<QString, ImagePtr> loops_;
+    /// The baked loop of the stroke's effect, and its first frame.
+    ImagePtr strokeLoop_;
+    ImagePtr strokeStill_;
     bool hasTracks_ = false;
     /// Ids of the layers whose picture changes during the loop: animated by
     /// a track or a shader.

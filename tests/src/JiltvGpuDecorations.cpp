@@ -306,3 +306,72 @@ TEST(JiltvGpuDecorations, Direct3D11MatchesCpuRenderer)
     EXPECT_GT(compared, 0);
 }
 #endif
+
+TEST(JiltvPaintStroke, FollowsThePaintInTheSameFrame)
+{
+    mock::BaseApplication app;
+    const auto key = [](double t, const char *color) {
+        return QJsonObject{{"t", t}, {"v", color}};
+    };
+    const auto draw = [&](const QJsonObject &stroke, qint64 tick) {
+        JiltvPaint paint(
+            QStringLiteral("stroke"), {},
+            QJsonObject{
+                {"duration", 2},
+                {"layers", QJsonArray{QJsonObject{{"id", "a"},
+                                                  {"kind", "solid"},
+                                                  {"opacity", 1},
+                                                  {"blend", "normal"},
+                                                  {"color", "#ff0000ff"}}}},
+                {"stroke", stroke},
+                {"tracks",
+                 QJsonArray{QJsonObject{
+                     {"target", "layer:a:color"},
+                     {"keys",
+                      QJsonArray{key(0, "#ff0000ff"), key(0.5, "#0000ffff"),
+                                 key(1, "#ff0000ff")}}}}}},
+            {});
+        animatedPaintTickOverride() = tick;
+        const QFont font(QStringLiteral("Segoe UI"), 24, QFont::Bold);
+        const QFontMetricsF metrics(font);
+        const QString text = QStringLiteral("Jilence");
+        const auto layers = paint.getNametagLayers(
+            text, font, QColor(153, 85, 204),
+            QSizeF(metrics.horizontalAdvance(text), metrics.height()), 1.F,
+            1.F, paint.overflowMargins(1.F));
+        EXPECT_TRUE(layers.has_value());
+        return layers->name.toImage().convertToFormat(QImage::Format_ARGB32);
+    };
+    // Opaque pixels that match, a small tolerance for rounding.
+    const auto count = [](const QImage &img, QColor want) {
+        int n = 0;
+        for (int y = 0; y < img.height(); ++y)
+            for (int x = 0; x < img.width(); ++x)
+            {
+                const QColor c = img.pixelColor(x, y);
+                n += c.alpha() == 255 && std::abs(c.red() - want.red()) < 4 &&
+                     std::abs(c.green() - want.green()) < 4 &&
+                     std::abs(c.blue() - want.blue()) < 4;
+            }
+        return n;
+    };
+    const QJsonObject plain{{"width", 4}, {"color", "#00ff00ff"}};
+    auto follow = plain;
+    follow["fill"] = QJsonObject{
+        {"kind", "paint"}, {"hue", 0}, {"saturate", 1}, {"brightness", 0.5}};
+    auto unknown = plain;
+    unknown["fill"] = QJsonObject{{"kind", "later"}};
+
+    const int outline = count(draw(plain, 0), QColor(0, 255, 0));
+    EXPECT_GT(outline, 50);
+    EXPECT_EQ(count(draw(unknown, 0), QColor(0, 255, 0)), outline);
+
+    // Half of the loop is ANIMATED_PAINT_FPS ticks (2 seconds long).
+    const auto red = draw(follow, 0);
+    const auto blue = draw(follow, ANIMATED_PAINT_FPS);
+    EXPECT_EQ(count(red, QColor(0, 255, 0)), 0);
+    EXPECT_GT(count(red, QColor(255, 0, 0)), 50);
+    EXPECT_GT(count(red, QColor(128, 0, 0)), 50);
+    EXPECT_GT(count(blue, QColor(0, 0, 255)), 50);
+    EXPECT_GT(count(blue, QColor(0, 0, 128)), 50);
+}

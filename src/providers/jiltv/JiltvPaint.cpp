@@ -493,6 +493,18 @@ void setTarget(Doc &doc, const QString &path, const Key &v)
         {
             setColor(doc.stroke->color);
         }
+        else if (doc.strokeFill && parts[1] == u"hue")
+        {
+            setNum(doc.strokeFill->hue);
+        }
+        else if (doc.strokeFill && parts[1] == u"saturate")
+        {
+            setNum(doc.strokeFill->saturate);
+        }
+        else if (doc.strokeFill && parts[1] == u"brightness")
+        {
+            setNum(doc.strokeFill->brightness);
+        }
         return;
     }
     if (parts.size() == 2 && parts[0] == u"paint" && parts[1] == u"rotation")
@@ -1061,6 +1073,19 @@ Doc Doc::parse(const QJsonObject &json)
     {
         const auto so = st.toObject();
         d.stroke = Shadow{num(so, "width", 1), 0, 0, hex(so, "color")};
+        const auto fill = so.value("fill").toObject();
+        const auto kind = fill.value("kind").toString();
+        // Unknown kinds keep the plain color.
+        if (kind == u"paint" || kind == u"shader")
+        {
+            d.strokeFill = StrokeFill{
+                .paint = kind == u"paint",
+                .hue = num(fill, "hue", 0),
+                .saturate = num(fill, "saturate", 1),
+                .brightness = num(fill, "brightness", 1),
+                .asset = fill.value("asset").toString(),
+            };
+        }
     }
     const auto filters = json.value("filters").toObject();
     d.hue = num(filters, "hue", 0);
@@ -1198,6 +1223,7 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
     this->effectsDoc_.duration = this->doc_.duration;
     this->effectsDoc_.shadows = this->doc_.shadows;
     this->effectsDoc_.stroke = this->doc_.stroke;
+    this->effectsDoc_.strokeFill = this->doc_.strokeFill;
     this->effectsDoc_.hue = this->doc_.hue;
     this->effectsDoc_.saturate = this->doc_.saturate;
     this->effectsDoc_.brightness = this->doc_.brightness;
@@ -1209,6 +1235,22 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
         {
             this->effectsDoc_.tracks.push_back(track);
         }
+    }
+
+    if (const auto &fill = this->doc_.strokeFill;
+        fill && !fill->paint && !fill->asset.isEmpty() && !cdn.isEmpty())
+    {
+        const auto load = [&](QLatin1String suffix) {
+            auto image = Image::fromAutoscaledUrl(
+                Url{cdn + u"/paints/"_s + fill->asset + suffix}, 128,
+                Image::Source::Jiltv);
+            image->setFrameCacheLifetime(std::chrono::seconds(30));
+            return image;
+        };
+        this->strokeLoop_ = load(QLatin1String(".webp"));
+        // In phase with the texture and the tracks
+        this->strokeLoop_->usePaintClock();
+        this->strokeStill_ = load(QLatin1String("-0.webp"));
     }
 
     bool rotating = false;
@@ -1245,7 +1287,8 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
 
     const auto &d = this->doc_;
     this->gpuEligible_ =
-        this->texture_ == nullptr && this->loops_.empty() && d.tileWidth <= 0 &&
+        this->texture_ == nullptr && this->loops_.empty() && !d.strokeFill &&
+        d.tileWidth <= 0 &&
         d.hue == 0 && d.saturate == 1 && d.brightness == 1 &&
         std::ranges::all_of(d.tracks, [&d](const Track &track) {
             if (track.target == u"paint:rotation")
@@ -1811,6 +1854,22 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         }
     }
     const bool baked = textureFrame && !textureFrame->isNull();
+    std::optional<QPixmap> strokeFrame;
+    if (effects && this->strokeLoop_)
+    {
+        if (animate)
+        {
+            strokeFrame = this->strokeLoop_->pixmapOrLoad();
+        }
+        if (!strokeFrame || strokeFrame->isNull())
+        {
+            strokeFrame = this->strokeStill_->pixmapOrLoad();
+        }
+        if (strokeFrame && strokeFrame->isNull())
+        {
+            strokeFrame.reset();
+        }
+    }
     const qint64 textureKey = baked ? textureFrame->cacheKey() : 0;
     const auto durationMs =
         static_cast<qint64>(std::lround(this->doc_.duration * 1000));
@@ -1838,6 +1897,11 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
                 qHashMulti(images, frame && !frame->isNull() ? frame->cacheKey()
                                                              : qint64{0});
         }
+    }
+
+    if (strokeFrame)
+    {
+        images = qHashMulti(images, strokeFrame->cacheKey());
     }
 
     // The chat gives the name `padding` (overflow()) on every side for the
@@ -2052,6 +2116,112 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         crop = QRect(0, 0, 1, 1);
     }
 
+    // The baked paint over the name's box, not clipped to the letters yet.
+    QImage bakedPaint;
+    if (baked)
+    {
+        // The texture already contains all blends, filters and animation.
+        // Composite over the user's color, then clip once to the glyphs.
+        bakedPaint = blank(fillSize);
+        QPainter pp(&bakedPaint);
+        pp.fillRect(bakedPaint.rect(), base);
+        pp.setRenderHint(QPainter::SmoothPixmapTransform);
+        if (this->textureTiles_)
+        {
+            // Scaled once per texture frame, not once per name and
+            // repaint.
+            if (s.tileSource != textureKey ||
+                s.tile.height() != fillSize.height())
+            {
+                const auto tileWidth = std::max(
+                    1, qRound(static_cast<double>(textureFrame->width()) *
+                              fillSize.height() / textureFrame->height()));
+                s.tile = textureFrame->scaled(tileWidth, fillSize.height(),
+                                              Qt::IgnoreAspectRatio,
+                                              Qt::SmoothTransformation);
+                s.tileSource = textureKey;
+            }
+            pp.fillRect(bakedPaint.rect(), QBrush(s.tile));
+        }
+        else
+        {
+            pp.drawPixmap(bakedPaint.rect(), *textureFrame);
+        }
+    }
+
+    // A stroke with a fill: the paint itself (in the same moment, so every
+    // color change reaches both) or its effect, stretched over the stroked
+    // box and cut to the outline.
+    QImage filledStroke;
+    if (stroked && doc.strokeFill && (doc.strokeFill->paint || strokeFrame))
+    {
+        const auto &fill = *doc.strokeFill;
+        QImage inside;
+        if (!fill.paint)
+        {
+            inside = blank(fillSize);
+            QPainter ip(&inside);
+            // Shows through see-through effects.
+            ip.fillRect(inside.rect(), toQColor(doc.stroke->color));
+            ip.setRenderHint(QPainter::SmoothPixmapTransform);
+            if (this->doc_.tileWidth > 0)
+            {
+                const auto tileWidth =
+                    std::max(1, qRound(this->doc_.tileWidth * cssPx));
+                ip.fillRect(inside.rect(),
+                            QBrush(strokeFrame->scaled(
+                                tileWidth, fillSize.height(),
+                                Qt::IgnoreAspectRatio,
+                                Qt::SmoothTransformation)));
+            }
+            else
+            {
+                ip.drawPixmap(inside.rect(), *strokeFrame);
+            }
+            ip.end();
+            if (baked)
+            {
+                applyFilters(inside, doc.hue, doc.saturate, doc.brightness,
+                             inside.rect());
+            }
+        }
+        else
+        {
+            if (baked)
+            {
+                inside = bakedPaint.copy();
+            }
+            else
+            {
+                inside = blank(fillSize);
+                QPainter ip(&inside);
+                for (const auto &layer : fills)
+                {
+                    ip.setCompositionMode(layer.mode);
+                    ip.drawImage(0, 0,
+                                 this->renderFill(layer, doc, fillSize, cssPx));
+                }
+            }
+            applyFilters(inside, fill.hue, fill.saturate, fill.brightness,
+                         inside.rect());
+        }
+
+        filledStroke = blank(crop.size());
+        QPainter sp(&filledStroke);
+        sp.translate(-crop.topLeft());
+        sp.save();
+        sp.setRenderHint(QPainter::Antialiasing);
+        sp.scale(dpr, dpr);
+        sp.fillPath(s.strokeOutline, Qt::white);
+        sp.restore();
+        sp.setCompositionMode(QPainter::CompositionMode_SourceIn);
+        sp.setRenderHint(QPainter::SmoothPixmapTransform);
+        sp.drawImage(QRect(origin, fillSize)
+                         .adjusted(-filterMargin, -filterMargin, filterMargin,
+                                   filterMargin),
+                     inside);
+    }
+
     QImage letters = blank(crop.size());
     {
         QPainter p(&letters);
@@ -2061,7 +2231,11 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         // would cover most of a small name and hide the paint. Filled as an
         // outline: Qt draws pens thinner than a pixel fainter than the
         // browser does.
-        if (stroked)
+        if (!filledStroke.isNull())
+        {
+            p.drawImage(crop.topLeft(), filledStroke);
+        }
+        else if (stroked)
         {
             p.save();
             p.setRenderHint(QPainter::Antialiasing);
@@ -2080,38 +2254,8 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
         }
         if (baked)
         {
-            // The texture already contains all blends, filters and animation.
-            // Composite over the user's color, then clip once to the glyphs.
-            QImage painted = blank(fillSize);
-            {
-                QPainter pp(&painted);
-                pp.fillRect(painted.rect(), base);
-                pp.setRenderHint(QPainter::SmoothPixmapTransform);
-                if (this->textureTiles_)
-                {
-                    // Scaled once per texture frame, not once per name and
-                    // repaint.
-                    if (s.tileSource != textureKey ||
-                        s.tile.height() != fillSize.height())
-                    {
-                        const auto tileWidth = std::max(
-                            1,
-                            qRound(static_cast<double>(textureFrame->width()) *
-                                   fillSize.height() / textureFrame->height()));
-                        s.tile = textureFrame->scaled(
-                            tileWidth, fillSize.height(), Qt::IgnoreAspectRatio,
-                            Qt::SmoothTransformation);
-                        s.tileSource = textureKey;
-                    }
-                    pp.fillRect(painted.rect(), QBrush(s.tile));
-                }
-                else
-                {
-                    pp.drawPixmap(painted.rect(), *textureFrame);
-                }
-            }
-            clipTo(painted, s.mask);
-            p.drawImage(origin, painted);
+            clipTo(bakedPaint, s.mask);
+            p.drawImage(origin, bakedPaint);
         }
         else if (s.stillCount == fills.size())
         {
@@ -2282,7 +2426,7 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
     // (their alpha is then the mask's) and nothing animates the shadows or
     // the stroke: every frame differs only inside the letters.
     out.glowStill =
-        base.alpha() == 255 &&
+        base.alpha() == 255 && !this->doc_.strokeFill &&
         std::ranges::none_of(this->doc_.tracks, [](const Track &track) {
             return track.target.startsWith(u"shadow:") ||
                    track.target.startsWith(u"stroke:");
@@ -2875,6 +3019,10 @@ bool JiltvPaint::animated() const
     }
     // A texture the server baked with several frames, e.g. of a 3D scene
     if (this->texture_ && this->texture_->animated())
+    {
+        return true;
+    }
+    if (this->strokeLoop_ && this->strokeLoop_->animated())
     {
         return true;
     }

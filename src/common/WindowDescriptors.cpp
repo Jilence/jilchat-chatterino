@@ -507,6 +507,7 @@ TabDescriptor TabDescriptor::loadFromJSON(const QJsonObject &tabObj)
 
     tab.alwaysShow_ = tabObj.value("alwaysShow").toBool(false);
     tab.pinned_ = tabObj.value("pinned").toBool(false);
+    tab.folder_ = tabObj.value("folder").toInt(-1);
 
     QJsonObject splitRoot = tabObj.value("splits2").toObject();
 
@@ -634,6 +635,16 @@ ExpectedStr<WindowLayout> WindowLayout::loadFromFile(const QString &path)
                 hasSetASelectedTab = true;
             }
             window.tabs_.emplace_back(std::move(tab));
+        }
+
+        for (const auto &folderVal : windowObj.value("folders").toArray())
+        {
+            const auto folderObj = folderVal.toObject();
+            window.folders_.push_back({
+                .name_ = folderObj.value("name").toString(),
+                .color_ = folderObj.value("color").toString(),
+                .collapsed_ = folderObj.value("collapsed").toBool(false),
+            });
         }
 
         // Load emote popup position

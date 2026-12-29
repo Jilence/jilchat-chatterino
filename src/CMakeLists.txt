@@ -1241,6 +1241,8 @@ set(SOURCE_FILES
         widgets/helper/MicroNotebook.hpp
         widgets/helper/NotebookTab.cpp
         widgets/helper/NotebookTab.hpp
+        widgets/helper/TabFolder.cpp
+        widgets/helper/TabFolder.hpp
         widgets/helper/OverlayInteraction.cpp
         widgets/helper/OverlayInteraction.hpp
         widgets/helper/PinnedMessageBanner.cpp

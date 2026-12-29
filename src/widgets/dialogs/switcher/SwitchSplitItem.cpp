@@ -14,6 +14,7 @@
 #include "widgets/helper/ChannelAvatars.hpp"
 #include "widgets/helper/ModernStyle.hpp"
 #include "widgets/helper/NotebookTab.hpp"
+#include "widgets/helper/TabFolder.hpp"
 #include "widgets/splits/Split.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 
@@ -64,6 +65,9 @@ void SwitchSplitItem::paint(QPainter *painter, const QRect &rect) const
     QRect iconRect(rect.topLeft(), ICON_SIZE);
     this->icon_.paint(painter, iconRect, Qt::AlignLeft | Qt::AlignVCenter);
 
+    auto *tab = this->container_->getTab();
+    const auto folderName =
+        tab->folder() != nullptr ? tab->folder()->name() : QString();
     if (this->split_)
     {
         const auto availableTextWidth = rect.width() - iconRect.width();
@@ -83,8 +87,11 @@ void SwitchSplitItem::paint(QPainter *painter, const QRect &rect) const
 
         painter->setFont(
             getApp()->getFonts()->getFont(FontStyle::UiMedium, 1.0));
-        painter->drawText(rightTextRect, Qt::AlignRight | Qt::AlignVCenter,
-                          this->container_->getTab()->getTitle());
+        painter->drawText(
+            rightTextRect, Qt::AlignRight | Qt::AlignVCenter,
+            folderName.isEmpty()
+                ? tab->getTitle()
+                : folderName + QStringLiteral(" · ") + tab->getTitle());
     }
     else if (!this->split_ && this->container_)
     {
@@ -93,7 +100,11 @@ void SwitchSplitItem::paint(QPainter *painter, const QRect &rect) const
                   QSize(rect.width() - iconRect.width(), iconRect.height()));
 
         painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter,
-                          this->container_->getTab()->getTitle());
+                          tab->getTitle());
+        painter->setFont(
+            getApp()->getFonts()->getFont(FontStyle::UiMedium, 1.0));
+        painter->drawText(textRect, Qt::AlignRight | Qt::AlignVCenter,
+                          folderName);
     }
 
     painter->restore();
@@ -165,15 +176,25 @@ void SwitchSplitItem::paintModern(QPainter *painter, const QRect &rect) const
     painter->setPen(colors.text);
     painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, shownTitle);
 
+    QStringList details;
+    if (tab->folder() != nullptr)
+    {
+        details.append(tab->folder()->name());
+    }
     if (this->split_ != nullptr &&
         tabTitle.compare(title, Qt::CaseInsensitive) != 0)
+    {
+        details.append(tabTitle);
+    }
+    if (!details.isEmpty())
     {
         const auto detailRect = textRect.adjusted(
             metrics.horizontalAdvance(shownTitle) + 16, 0, 0, 0);
         painter->setPen(colors.mutedText);
         painter->drawText(
             detailRect, Qt::AlignRight | Qt::AlignVCenter,
-            metrics.elidedText(tabTitle, Qt::ElideRight, detailRect.width()));
+            metrics.elidedText(details.join(QStringLiteral(" · ")),
+                               Qt::ElideRight, detailRect.width()));
     }
 
     painter->restore();
