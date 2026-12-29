@@ -55,9 +55,8 @@ std::shared_ptr<const Emote> makeBadge(const QJsonObject &object)
     const auto imageUrl36 = urls.value("36").toString();
     const auto imageUrl72 = urls.value("72").toString();
 
-    if (id.isEmpty() || slug.isEmpty() || name.isEmpty() || 
-        imageUrl18.isEmpty() || imageUrl36.isEmpty() || 
-        imageUrl72.isEmpty())
+    if (id.isEmpty() || slug.isEmpty() || name.isEmpty() ||
+        imageUrl18.isEmpty() || imageUrl36.isEmpty() || imageUrl72.isEmpty())
     {
         return nullptr;
     }
@@ -197,9 +196,8 @@ bool WydiosBadges::applyPayload(const QByteArray &payload)
         }
     }
 
-    qCDebug(chatterinoApp)
-        << "[Wydios] Loaded badges for"
-        << users.size() << "users";
+    qCDebug(chatterinoApp) << "[Wydios] Loaded badges for" << users.size()
+                           << "users";
 
     {
         std::unique_lock lock(this->mutex_);
