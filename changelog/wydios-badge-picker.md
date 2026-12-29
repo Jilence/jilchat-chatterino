@@ -1,0 +1,1 @@
+- Added a Wydios tab to the badge picker. It shows the Wydios badges you own and changes the one you wear, with your Twitch login.

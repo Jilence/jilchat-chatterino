@@ -9,6 +9,7 @@
 #include "common/QLogging.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
+#include "singletons/WindowManager.hpp"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -117,6 +118,30 @@ std::vector<std::shared_ptr<const Emote>> WydiosBadges::getBadges(
     }
 
     return found.value();
+}
+
+void WydiosBadges::setActiveBadge(const QString &userID,
+                                  const QJsonObject &badge)
+{
+    if (!validUserId(userID))
+    {
+        return;
+    }
+
+    auto made = badge.isEmpty() ? nullptr : makeBadge(badge);
+    {
+        std::unique_lock lock(this->mutex_);
+        if (made)
+        {
+            this->users_[userID] = {std::move(made)};
+        }
+        else
+        {
+            this->users_.remove(userID);
+        }
+    }
+    this->badgesUpdated.invoke();
+    WindowManager::notifyBadgesUpdated(userID);
 }
 
 bool WydiosBadges::applyPayload(const QByteArray &payload)
