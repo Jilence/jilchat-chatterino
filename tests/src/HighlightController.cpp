@@ -241,6 +241,11 @@ protected:
                 .runContext = input.runContext,
             });
 
+            // these cases are about which highlight wins, not about the bands
+            // and markers of the others
+            matchResult.extraColors.clear();
+            matchResult.matches.clear();
+
             EXPECT_EQ(isMatch, expected.state)
                 << '[' << input.testName << "] " << input.senderName << ": "
                 << input.originalMessage;

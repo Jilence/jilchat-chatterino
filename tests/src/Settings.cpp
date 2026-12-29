@@ -36,6 +36,32 @@ namespace {
 const bool UPDATE_SNAPSHOTS =
     chatterino::env::readBool("CHATTERINO_UPDATE_TEST_SNAPSHOTS", false);
 
+/// The snapshots are about upstream's migrations, so the fork's defaults count
+/// as applied already
+QByteArray inputWithForkDefaults(QJsonObject input)
+{
+    auto misc = input["misc"].toObject();
+    misc["forkDefaultsVersion"] = 2;
+    input["misc"] = misc;
+    return QJsonDocument(input).toJson();
+}
+
+QJsonObject outputWithoutForkDefaults(const QByteArray &content)
+{
+    auto output = QJsonDocument::fromJson(content).object();
+    auto misc = output["misc"].toObject();
+    misc.remove("forkDefaultsVersion");
+    if (misc.isEmpty())
+    {
+        output.remove("misc");
+    }
+    else
+    {
+        output["misc"] = misc;
+    }
+    return output;
+}
+
 class MigrationApplication : public mock::EmptyApplication
 {
 public:
@@ -133,7 +159,7 @@ TEST_P(TestSettingsMigration, Run)
     QJsonObject got;
 
     MigrationApplication app(
-        QJsonDocument(this->snapshot->input().toObject()).toJson());
+        inputWithForkDefaults(this->snapshot->input().toObject()));
 
     QFile settingsFile(app.settingsDir.filePath("settings.json"));
     ASSERT_TRUE(settingsFile.open(QFile::ReadOnly))
@@ -141,7 +167,7 @@ TEST_P(TestSettingsMigration, Run)
     auto content = settingsFile.readAll();
     settingsFile.close();
 
-    got = QJsonDocument::fromJson(content).object();
+    got = outputWithoutForkDefaults(content);
 
     if (!snapshot->run(got, UPDATE_SNAPSHOTS))
     {
@@ -169,7 +195,7 @@ TEST_P(TestSettingsCleanup, Run)
     auto runMigrations = this->snapshot->param("runMigrations").toBool(true);
 
     CleanupApplication app(
-        QJsonDocument(this->snapshot->input().toObject()).toJson(),
+        inputWithForkDefaults(this->snapshot->input().toObject()),
         runMigrations);
 
     QFile settingsFile(app.settingsDir.filePath("settings.json"));
@@ -178,7 +204,7 @@ TEST_P(TestSettingsCleanup, Run)
     auto content = settingsFile.readAll();
     settingsFile.close();
 
-    got = QJsonDocument::fromJson(content).object();
+    got = outputWithoutForkDefaults(content);
 
     if (!snapshot->run(got, UPDATE_SNAPSHOTS))
     {
