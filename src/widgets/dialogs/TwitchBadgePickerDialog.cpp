@@ -36,6 +36,7 @@
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/helper/GifTimer.hpp"
 #include "singletons/Settings.hpp"
@@ -2304,6 +2305,7 @@ TwitchBadgePickerDialog::TwitchBadgePickerDialog(TwitchChannel *channel,
     this->badgeHQTabButton_ = makeTab(paintTabRow, "BadgeHQ", View::BadgeHQ);
     this->sevenOverlayTabButton_ =
         makeTab(paintTabRow, "7Overlay", View::SevenOverlay);
+    this->wydiosTabButton_ = makeTab(paintTabRow, "Wydios", View::Wydios);
     this->sevenTvPaintTabButton_ =
         makeTab(paintTabRow, "7TV Paint", View::SevenTvPaints);
     tabRows->addLayout(paintTabRow);
@@ -2570,7 +2572,7 @@ void TwitchBadgePickerDialog::rebuildContent()
         this->view_ != View::Chatlee && this->view_ != View::JilChat &&
         this->view_ != View::Bluzyrino && this->view_ != View::DankChat &&
         this->view_ != View::BadgeHQ && this->view_ != View::SevenOverlay &&
-        this->view_ != View::SevenTvBadges &&
+        this->view_ != View::Wydios && this->view_ != View::SevenTvBadges &&
         this->view_ != View::SevenTvPaints && this->view_ != View::Order &&
         this->view_ != View::JiltvPaints && this->view_ != View::JiltvBadges &&
         this->view_ != View::JiltvFrames && this->view_ != View::JiltvFonts)
@@ -2619,6 +2621,10 @@ void TwitchBadgePickerDialog::rebuildContent()
     else if (this->view_ == View::SevenOverlay)
     {
         this->rebuildSevenOverlayBadges();
+    }
+    else if (this->view_ == View::Wydios)
+    {
+        this->rebuildWydiosBadges();
     }
     else if (this->view_ == View::Bluzyrino)
     {
@@ -3146,6 +3152,7 @@ void TwitchBadgePickerDialog::switchView(View view)
     this->dankChatTabButton_->setChecked(view == View::DankChat);
     this->badgeHQTabButton_->setChecked(view == View::BadgeHQ);
     this->sevenOverlayTabButton_->setChecked(view == View::SevenOverlay);
+    this->wydiosTabButton_->setChecked(view == View::Wydios);
     this->sevenTvBadgeTabButton_->setChecked(view == View::SevenTvBadges);
     this->sevenTvPaintTabButton_->setChecked(view == View::SevenTvPaints);
     this->jiltvPaintTabButton_->setChecked(view == View::JiltvPaints);
@@ -3189,6 +3196,10 @@ void TwitchBadgePickerDialog::switchView(View view)
     else if (view == View::SevenOverlay)
     {
         this->loadSevenOverlayBadges(false);
+    }
+    else if (view == View::Wydios)
+    {
+        this->loadWydiosBadges(false);
     }
     else if (view == View::SevenTvBadges || view == View::SevenTvPaints)
     {
@@ -5228,6 +5239,7 @@ void TwitchBadgePickerDialog::setBadgeHQAnimated(const QString &badgeId,
 namespace {
 
 constexpr auto SEVEN_OVERLAY_API = "https://7overlay.com/api/public";
+constexpr auto WYDIOS_COSMETICS = "https://api.wydios.de/user/cosmetics";
 
 /// A 7Overlay badge image at `size` pixels, with the version digest
 QString sevenOverlayImage(const QString &id, const QJsonObject &badge, int size)
@@ -5462,6 +5474,210 @@ void TwitchBadgePickerDialog::selectSevenOverlay(const QString &badgeId)
                 true);
             self->sevenOverlayLoaded_ = false;
             self->loadSevenOverlayBadges(true);
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::rebuildWydiosBadges()
+{
+    if (this->wydiosLoading_ || !this->wydiosLoaded_)
+    {
+        return;
+    }
+
+    if (this->wydiosBadges_.isEmpty())
+    {
+        this->contentLayout_->addWidget(makeEmptyListLabel(
+            QStringLiteral("You don't have any Wydios badges yet."),
+            this->contentWidget_));
+        return;
+    }
+
+    this->addBadgeHQSlot(QStringLiteral("Wydios badge"),
+                         QStringLiteral("No Wydios badge"), this->wydiosBadges_,
+                         this->wydiosSelected_, [this](const QString &id) {
+                             this->selectWydios(id);
+                         });
+}
+
+QJsonObject TwitchBadgePickerDialog::applyWydiosCosmetics(
+    const QJsonObject &data)
+{
+    this->wydiosBadges_.clear();
+    this->wydiosSelected_.clear();
+
+    QJsonObject active;
+    const auto activeId = data.value("activeBadgeId").toInteger(-1);
+    const auto badges = data.value("badges").toArray();
+    for (const auto &value : badges)
+    {
+        const auto badge = value.toObject();
+        const auto numericId = badge.value("id").toInteger(-1);
+        if (numericId < 0)
+        {
+            continue;
+        }
+        const auto id = QString::number(numericId);
+        if (numericId == activeId)
+        {
+            this->wydiosSelected_ = id;
+            active = badge;
+        }
+        const auto urls = badge.value("urls").toObject();
+        this->wydiosBadges_.push_back({
+            .id = id,
+            .setID = id,
+            .title = badge.value("name").toString(id),
+            .description = badge.value("description").toString(),
+            .image1x = urls.value("18").toString(),
+            .image2x = urls.value("36").toString(),
+            .image4x = urls.value("72").toString(),
+        });
+    }
+    return active;
+}
+
+void TwitchBadgePickerDialog::loadWydiosBadges(bool force)
+{
+    if (this->wydiosLoading_ || (this->wydiosLoaded_ && !force))
+    {
+        return;
+    }
+
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account->isAnon())
+    {
+        this->setStatus(
+            QStringLiteral("Log in with Twitch to pick a Wydios badge."), true);
+        this->rebuildContent();
+        return;
+    }
+
+    // An error of the last change stays visible while the badges reload
+    const bool keepStatus = force && this->statusIsError_;
+    this->wydiosLoading_ = true;
+    if (!keepStatus)
+    {
+        this->setStatus("Loading Wydios badges...");
+    }
+    this->rebuildContent();
+
+    QUrl url(QString::fromLatin1(WYDIOS_COSMETICS));
+    QUrlQuery query;
+    query.addQueryItem("id", account->getUserId());
+    query.addQueryItem("platform", "twitch");
+    url.setQuery(query);
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    NetworkRequest(url)
+        .header("Accept", "application/json")
+        .timeout(15000)
+        .onSuccess([self, keepStatus](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->applyWydiosCosmetics(
+                result.parseJson().value("data").toObject());
+            self->wydiosLoading_ = false;
+            self->wydiosLoaded_ = true;
+            if (!keepStatus)
+            {
+                self->setStatus({});
+            }
+            self->rebuildContent();
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->wydiosLoading_ = false;
+            self->setStatus(
+                result.status() == 404
+                    ? QStringLiteral("You don't have a Wydios account with "
+                                     "this Twitch account yet.")
+                    : QStringLiteral("Could not load Wydios badges: %1")
+                          .arg(result.formatError()),
+                true);
+            self->rebuildContent();
+        })
+        .execute();
+}
+
+void TwitchBadgePickerDialog::selectWydios(const QString &badgeId)
+{
+    const auto account = getApp()->getAccounts()->twitch.getCurrent();
+    if (account->isAnon())
+    {
+        return;
+    }
+
+    this->wydiosSelected_ = badgeId;
+    this->actionInFlight_ = true;
+    this->rebuildContent();
+
+    const QPointer<TwitchBadgePickerDialog> self = this;
+    const auto userId = account->getUserId();
+    NetworkRequest(QUrl(QString::fromLatin1(WYDIOS_COSMETICS)),
+                   NetworkRequestType::Patch)
+        .header("Authorization", "Twitch " + account->getOAuthToken().toUtf8())
+        .header("Accept", "application/json")
+        .json(QJsonObject{{"badge_id", badgeId.isEmpty()
+                                           ? QJsonValue(QJsonValue::Null)
+                                           : QJsonValue(badgeId.toLongLong())}})
+        .timeout(15000)
+        .onSuccess([self, userId](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            self->setStatus({});
+            const auto data = result.parseJson().value("data").toObject();
+            if (!data.value("badges").isArray())
+            {
+                // Changed, but the answer doesn't have the badges
+                self->loadWydiosBadges(true);
+                if (auto *wydios = getApp()->getWydiosBadges())
+                {
+                    wydios->reload();
+                }
+                return;
+            }
+            // The answer has the badges like when loading them
+            const auto active = self->applyWydiosCosmetics(data);
+            self->channel_->addSystemMessage(
+                active.isEmpty() ? QStringLiteral("Wydios badge hidden.")
+                                 : QStringLiteral("Wydios badge set to: %1")
+                                       .arg(active.value("name").toString()));
+            self->rebuildContent();
+            // The chat shows the pick right away, before the next list
+            if (auto *wydios = getApp()->getWydiosBadges())
+            {
+                wydios->setActiveBadge(userId, active);
+            }
+        })
+        .onError([self](const NetworkResult &result) {
+            if (!self)
+            {
+                return;
+            }
+            self->actionInFlight_ = false;
+            auto reason = result.parseJson()
+                              .value("data")
+                              .toObject()
+                              .value("reason")
+                              .toString();
+            if (reason.isEmpty())
+            {
+                reason = result.formatError();
+            }
+            self->setStatus(
+                QStringLiteral("Could not change the Wydios badge: %1")
+                    .arg(reason),
+                true);
+            self->loadWydiosBadges(true);
         })
         .execute();
 }

@@ -78,6 +78,7 @@ private:
         DankChat,
         BadgeHQ,
         SevenOverlay,
+        Wydios,
         SevenTvBadges,
         SevenTvPaints,
         JiltvPaints,
@@ -138,6 +139,13 @@ private:
     void rebuildSevenOverlayBadges();
     /// Makes the 7Overlay badge `badgeId` the one shown; none if empty.
     void selectSevenOverlay(const QString &badgeId);
+    void loadWydiosBadges(bool force = false);
+    /// Takes the badges from an answer of Wydios' cosmetics endpoint. Returns
+    /// the badge object of the active one, empty if there is none.
+    QJsonObject applyWydiosCosmetics(const QJsonObject &data);
+    void rebuildWydiosBadges();
+    /// Makes the Wydios badge `badgeId` the one shown; none if empty.
+    void selectWydios(const QString &badgeId);
     void loadJilChatBadges(bool force = false);
     void rebuildJilChatBadges();
     /// Makes the badge with `slug` the one shown in chat; none if empty.
@@ -243,6 +251,7 @@ private:
     QPushButton *dankChatTabButton_{};
     QPushButton *badgeHQTabButton_{};
     QPushButton *sevenOverlayTabButton_{};
+    QPushButton *wydiosTabButton_{};
     QPushButton *sevenTvBadgeTabButton_{};
     QPushButton *sevenTvPaintTabButton_{};
     QPushButton *jiltvPaintTabButton_{};
@@ -315,6 +324,11 @@ private:
     QString sevenOverlaySelected_;
     bool sevenOverlayLoading_ = false;
     bool sevenOverlayLoaded_ = false;
+    /// The Wydios badges the user owns, and the one shown
+    QVector<GqlBadge> wydiosBadges_;
+    QString wydiosSelected_;
+    bool wydiosLoading_ = false;
+    bool wydiosLoaded_ = false;
 
     /// A JilChat badge and whether the user owns it. `badge.id` is its slug.
     struct JilChatBadgeOption {

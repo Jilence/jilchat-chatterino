@@ -10,6 +10,7 @@
 #include <pajlada/signals/signal.hpp>
 #include <pajlada/signals/signalholder.hpp>
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QTimer>
@@ -32,6 +33,10 @@ public:
 
     // Returns all cached badges belonging to a Twitch user.
     std::vector<std::shared_ptr<const Emote>> getBadges(const UserId &userID);
+
+    /// Shows `badge` (a badge object from the Wydios API, or an empty one for
+    /// none) as the one `userID` wears until the next list arrives.
+    void setActiveBadge(const QString &userID, const QJsonObject &badge);
 
     pajlada::Signals::NoArgSignal badgesUpdated;
 
