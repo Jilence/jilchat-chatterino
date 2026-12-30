@@ -69,7 +69,7 @@ public:
         , modes(makeModes(this->args))
         , paths(this->args, this->modes)
         , settings(this->modes, this->args, this->paths.settingsDirectory)
-        , updates(this->modes, this->paths)
+        , updates(this->modes, this->paths, this->settings)
         , app(this->settings, this->paths, this->args, this->modes,
               this->updates)
     {

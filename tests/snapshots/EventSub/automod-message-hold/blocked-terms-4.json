@@ -93,65 +93,25 @@
             "displayName": "nerixyz",
             "elements": [
                 {
-                    "emote": {
-                        "homePage": "https://dashboard.twitch.tv/settings/moderation/automod",
-                        "images": {
-                            "1x": ""
-                        },
-                        "name": "",
-                        "tooltip": "AutoMod"
-                    },
-                    "flags": "BadgeChannelAuthority",
-                    "link": {
-                        "type": "None",
-                        "value": ""
-                    },
-                    "tooltip": "AutoMod",
-                    "trailingSpace": true,
-                    "type": "BadgeElement"
-                },
-                {
-                    "color": "#ff0000ff",
-                    "flags": "Text",
-                    "link": {
-                        "type": "None",
-                        "value": ""
-                    },
-                    "style": "ChatMediumBold",
-                    "tooltip": "",
-                    "trailingSpace": true,
-                    "type": "TextElement",
-                    "words": [
-                        "AutoMod:"
-                    ]
-                },
-                {
                     "color": "System",
-                    "flags": "Text",
+                    "flags": "Text|IgnoreExactMatch",
                     "link": {
                         "type": "None",
                         "value": ""
                     },
-                    "style": "ChatMedium",
+                    "style": "ChatSmall",
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "TextElement",
                     "words": [
-                        "Held",
-                        "a",
-                        "message",
-                        "for",
                         "Matched",
                         "3",
                         "blocked",
-                        "terms",
-                        "\"🍋‍🟩\",",
-                        "\"blockedterm\",",
-                        "\"🍩\"."
+                        "terms"
                     ]
                 },
                 {
-                    "flags": "Text",
+                    "flags": "Text|IgnoreExactMatch",
                     "link": {
                         "type": "None",
                         "value": ""
@@ -159,21 +119,6 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "LinebreakElement"
-                },
-                {
-                    "color": "System",
-                    "flags": "ChannelName",
-                    "link": {
-                        "type": "JumpToChannel",
-                        "value": "pajlada"
-                    },
-                    "style": "ChatMedium",
-                    "tooltip": "",
-                    "trailingSpace": true,
-                    "type": "TextElement",
-                    "words": [
-                        "#pajlada"
-                    ]
                 },
                 {
                     "element": {
@@ -191,7 +136,7 @@
                             "12:31"
                         ]
                     },
-                    "flags": "Timestamp",
+                    "flags": "Timestamp|IgnoreExactMatch",
                     "format": "",
                     "link": {
                         "type": "None",
@@ -203,19 +148,9 @@
                     "type": "TimestampElement"
                 },
                 {
-                    "flags": "ModeratorTools",
-                    "link": {
-                        "type": "None",
-                        "value": ""
-                    },
-                    "tooltip": "",
-                    "trailingSpace": true,
-                    "type": "TwitchModerationElement"
-                },
-                {
                     "color": "Text",
                     "fallbackColor": "Text",
-                    "flags": "Text|Username|Mention",
+                    "flags": "Text|Mention|IgnoreExactMatch",
                     "link": {
                         "type": "None",
                         "value": ""
@@ -251,7 +186,7 @@
                     ]
                 },
                 {
-                    "flags": "Text",
+                    "flags": "Text|IgnoreExactMatch",
                     "link": {
                         "type": "None",
                         "value": ""
@@ -262,7 +197,7 @@
                 },
                 {
                     "color": "System",
-                    "flags": "Text",
+                    "flags": "Text|IgnoreExactMatch",
                     "link": {
                         "type": "None",
                         "value": ""
@@ -279,28 +214,14 @@
             ],
             "externalBadges": [
             ],
-            "flags": "Highlighted|PubSub|AutoMod|AutoModOffendingMessageHeader|AutoModOffendingMessage|AutoModBlockedTerm|EventSub|ModerationAction",
+            "flags": "Highlighted|PubSub|AutoMod|AutoModOffendingMessageHeader|AutoModOffendingMessage|AutoModBlockedTerm|EventSub|ModerationAction|InvalidReplyTarget",
             "frozen": true,
             "highlightColor": "#7f404040",
-            "highlightMatches": [
-                {
-                    "length": 17,
-                    "pattern": "🍋‍🟩 blockedterm",
-                    "ruleName": "Twitch AutoMod<br>Blocked term<br>Shared from #uint128",
-                    "start": 89
-                },
-                {
-                    "length": 2,
-                    "pattern": "🍩",
-                    "ruleName": "Twitch AutoMod<br>Blocked term<br>Shared from #uint128",
-                    "start": 110
-                }
-            ],
             "id": "automod_45a63ca1-1b0c-46ef-9075-d112f9a9f376",
             "localizedName": "",
             "loginName": "nerixyz",
-            "messageText": "AutoMod: Held a message for Matched 3 blocked terms \"🍋‍🟩\", \"blockedterm\", \"🍩\": 😂  😂 🍋‍🟩 blockedterm 😂 🍩",
-            "searchText": "pajlada nerixyz 😂  😂 🍋‍🟩 blockedterm 😂 🍩 Matched 3 blocked terms \"🍋‍🟩\", \"blockedterm\", \"🍩\" Read only",
+            "messageText": "😂  😂 🍋‍🟩 blockedterm 😂 🍩",
+            "searchText": "pajlada nerixyz 😂  😂 🍋‍🟩 blockedterm 😂 🍩 Matched 3 blocked terms Read only",
             "timeoutUser": "",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {

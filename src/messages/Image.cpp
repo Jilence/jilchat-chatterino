@@ -1466,14 +1466,19 @@ namespace chatterino {
 
 Image::~Image()
 {
+    if (!this->frames_ && this->url_.string.isEmpty())
+    {
+        // the static empty image is destroyed after the QApplication is gone,
+        // so this must not create the pool or reach the isGuiThread call below
+        return;
+    }
+
 #ifndef DISABLE_IMAGE_EXPIRATION_POOL
     ImageExpirationPool::instance().removeImagePtr(this);
 #endif
 
     if (!this->frames_)
     {
-        // the static empty image is destroyed after the QApplication is gone,
-        // so this must not reach the isGuiThread call below
         return;
     }
 
@@ -1737,6 +1742,10 @@ int Image::width() const
 
     if (!this->frames_)
     {
+        if (this->url_.string.isEmpty())
+        {
+            return 0;
+        }
         return static_cast<int>(this->expectedSize_.width() * this->scale_);
     }
 
@@ -1754,6 +1763,10 @@ int Image::height() const
 
     if (!this->frames_)
     {
+        if (this->url_.string.isEmpty())
+        {
+            return 0;
+        }
         return static_cast<int>(this->expectedSize_.height() * this->scale_);
     }
 
@@ -1771,6 +1784,10 @@ QSizeF Image::size() const
 
     if (!this->frames_)
     {
+        if (this->url_.string.isEmpty())
+        {
+            return {0, 0};
+        }
         return this->expectedSize_.toSizeF() * this->scale_;
     }
 

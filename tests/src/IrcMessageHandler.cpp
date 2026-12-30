@@ -23,7 +23,9 @@
 #include "mocks/TwitchIrcServer.hpp"
 #include "mocks/UserData.hpp"
 #include "providers/bchat/BChatBadges.hpp"
+#include "providers/bluzyrino/BluzyrinoBadges.hpp"
 #include "providers/bttv/BttvBadges.hpp"
+#include "providers/chatlee/ChatleeBadges.hpp"
 #include "providers/chatsen/ChatsenBadges.hpp"
 #include "providers/dankchat/DankChatBadges.hpp"
 #include "providers/enhancer/EnhancerBadges.hpp"
@@ -32,14 +34,18 @@
 #include "providers/folhinha/FolhinhaBadges.hpp"
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
+#include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
+#include "providers/solrino/SolrinoBadges.hpp"
+#include "providers/streamnook/StreamNookBadges.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/ChannelPointReward.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchBadge.hpp"
 #include "providers/twitch/TwitchBadges.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/wydios/WydiosBadges.hpp"
 #include "singletons/WindowManager.hpp"
 #include "Test.hpp"
 #include "util/IrcHelpers.hpp"
@@ -147,6 +153,11 @@ public:
         return &this->jilChatBadges;
     }
 
+    WindowManager *getWindows() override
+    {
+        return &this->windowManager;
+    }
+
     HighlightController *getHighlights() override
     {
         return &this->highlights;
@@ -217,6 +228,36 @@ public:
         return &this->bchatBadges;
     }
 
+    BluzyrinoBadges *getBluzyrinoBadges() override
+    {
+        return &this->bluzyrinoBadges;
+    }
+
+    ChatleeBadges *getChatleeBadges() override
+    {
+        return &this->chatleeBadges;
+    }
+
+    SevenOverlayBadges *getSevenOverlayBadges() override
+    {
+        return &this->sevenOverlayBadges;
+    }
+
+    SolrinoBadges *getSolrinoBadges() override
+    {
+        return &this->solrinoBadges;
+    }
+
+    StreamNookBadges *getStreamNookBadges() override
+    {
+        return &this->streamNookBadges;
+    }
+
+    WydiosBadges *getWydiosBadges() override
+    {
+        return &this->wydiosBadges;
+    }
+
     mock::EmptyLogging logging;
     AccountController accounts;
     mock::EmoteController emotes;
@@ -230,6 +271,7 @@ public:
     FolhinhaBadges folhinhaBadges;
     HomiesBadges homiesBadges;
     JilChatBadges jilChatBadges;
+    WindowManager windowManager;
     HighlightController highlights;
     SeventvPersonalEmotes personalEmotes;
     BttvEmotes bttvEmotes;
@@ -243,6 +285,12 @@ public:
     ChatsenBadges chatsenBadges;
     EnhancerBadges enhancerBadges;
     BChatBadges bchatBadges;
+    BluzyrinoBadges bluzyrinoBadges;
+    ChatleeBadges chatleeBadges;
+    SevenOverlayBadges sevenOverlayBadges;
+    SolrinoBadges solrinoBadges;
+    StreamNookBadges streamNookBadges;
+    WydiosBadges wydiosBadges;
 };
 
 std::pair<const EmoteName, EmotePtr> makeEmote(Emote &&emote)

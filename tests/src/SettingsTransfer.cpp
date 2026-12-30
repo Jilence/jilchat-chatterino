@@ -244,8 +244,8 @@ TEST(SettingsTransfer, ExportLeavesOutPrivateSettings)
 
 TEST(SettingsTransfer, ParseSortsAndFilters)
 {
-    // Moltorino's chat automations and the empty layout can't be imported,
-    // and the settings are in categories this version doesn't use
+    // The empty layout can't be imported, and the settings are in categories
+    // this version doesn't use
     auto bundle = parseBundle(makeBundle(
         {
             {"appearance",
@@ -274,11 +274,14 @@ TEST(SettingsTransfer, ParseSortsAndFilters)
         bundle->settings.value("chat").contains("/links/linkInfoTooltip"));
     EXPECT_EQ(bundle->settings.value("appearance").keys(),
               QStringList{"/appearance/theme/name"});
-    EXPECT_EQ(bundle->files.keys(), QStringList{"commands.json"});
+    EXPECT_EQ(bundle->files.size(), 2);
+    EXPECT_TRUE(bundle->files.contains("chat-automations.json"));
+    EXPECT_TRUE(bundle->files.contains("commands.json"));
     EXPECT_FALSE(
         bundle->files.value("commands.json").toObject().contains("apiKey"));
     EXPECT_EQ(bundle->categories(),
-              (QSet<QString>{"highlights", "chat", "appearance", "commands"}));
+              (QSet<QString>{"highlights", "chat", "appearance", "commands",
+                             "automations"}));
 
     const QJsonObject valid{
         {"chat", QJsonObject{{"/links/linkInfoTooltip", true}}},
