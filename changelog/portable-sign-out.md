@@ -1,0 +1,1 @@
+- Fixed signing out in the portable version. Signing out of 7TV, BetterTTV, DankChat or JilTV now removes the saved login from credentials.json, so it is not back after a restart.
