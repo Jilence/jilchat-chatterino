@@ -1288,8 +1288,8 @@ JiltvPaint::JiltvPaint(QString id, QString name, const QJsonObject &data,
     const auto &d = this->doc_;
     this->gpuEligible_ =
         this->texture_ == nullptr && this->loops_.empty() && !d.strokeFill &&
-        d.tileWidth <= 0 &&
-        d.hue == 0 && d.saturate == 1 && d.brightness == 1 &&
+        d.tileWidth <= 0 && d.hue == 0 && d.saturate == 1 &&
+        d.brightness == 1 &&
         std::ranges::all_of(d.tracks, [&d](const Track &track) {
             if (track.target == u"paint:rotation")
             {
@@ -2168,11 +2168,10 @@ NametagLayers JiltvPaint::layers(const QString &text, const QFont &font,
             {
                 const auto tileWidth =
                     std::max(1, qRound(this->doc_.tileWidth * cssPx));
-                ip.fillRect(inside.rect(),
-                            QBrush(strokeFrame->scaled(
-                                tileWidth, fillSize.height(),
-                                Qt::IgnoreAspectRatio,
-                                Qt::SmoothTransformation)));
+                ip.fillRect(inside.rect(), QBrush(strokeFrame->scaled(
+                                               tileWidth, fillSize.height(),
+                                               Qt::IgnoreAspectRatio,
+                                               Qt::SmoothTransformation)));
             }
             else
             {

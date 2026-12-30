@@ -110,9 +110,9 @@ Additional documentation for the underlying Chatterino codebase is available thr
 
 ## Related Projects
 
-| Project | Description |
-| --- | --- |
-| [JilTV](https://jiltv.app/) | Emote and chat customization platform |
+| Project                      | Description                            |
+| ---------------------------- | -------------------------------------- |
+| [JilTV](https://jiltv.app/)  | Emote and chat customization platform  |
 | [JilChat](https://jil.chat/) | Mobile chat client for iOS and Android |
 
 ## Issues

@@ -324,12 +324,11 @@ TEST(JiltvPaintStroke, FollowsThePaintInTheSameFrame)
                                                   {"blend", "normal"},
                                                   {"color", "#ff0000ff"}}}},
                 {"stroke", stroke},
-                {"tracks",
-                 QJsonArray{QJsonObject{
-                     {"target", "layer:a:color"},
-                     {"keys",
-                      QJsonArray{key(0, "#ff0000ff"), key(0.5, "#0000ffff"),
-                                 key(1, "#ff0000ff")}}}}}},
+                {"tracks", QJsonArray{QJsonObject{
+                               {"target", "layer:a:color"},
+                               {"keys", QJsonArray{key(0, "#ff0000ff"),
+                                                   key(0.5, "#0000ffff"),
+                                                   key(1, "#ff0000ff")}}}}}},
             {});
         animatedPaintTickOverride() = tick;
         const QFont font(QStringLiteral("Segoe UI"), 24, QFont::Bold);
@@ -337,8 +336,8 @@ TEST(JiltvPaintStroke, FollowsThePaintInTheSameFrame)
         const QString text = QStringLiteral("Jilence");
         const auto layers = paint.getNametagLayers(
             text, font, QColor(153, 85, 204),
-            QSizeF(metrics.horizontalAdvance(text), metrics.height()), 1.F,
-            1.F, paint.overflowMargins(1.F));
+            QSizeF(metrics.horizontalAdvance(text), metrics.height()), 1.F, 1.F,
+            paint.overflowMargins(1.F));
         EXPECT_TRUE(layers.has_value());
         return layers->name.toImage().convertToFormat(QImage::Format_ARGB32);
     };
