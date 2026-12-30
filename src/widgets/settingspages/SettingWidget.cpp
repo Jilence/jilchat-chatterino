@@ -673,7 +673,17 @@ void SettingWidget::addTo(GeneralPageView &view)
 
 void SettingWidget::addTo(GeneralPageView &view, QFormLayout *formLayout)
 {
-    this->registerWidget(view);
+    // Only the label and the input go into the form. This widget isn't in any
+    // layout, so the search must not show it: without a parent it would open
+    // as an empty window of its own.
+    this->setParent(&view);
+    this->hide();
+
+    if (this->label != nullptr)
+    {
+        view.registerWidget(this->label, this->keywords, nullptr);
+    }
+    view.registerWidget(this->actionWidget, this->keywords, nullptr);
 
     formLayout->addRow(this->label, this->actionWidget);
 }
