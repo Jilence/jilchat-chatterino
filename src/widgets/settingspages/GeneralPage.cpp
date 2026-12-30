@@ -1422,6 +1422,10 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->addKeywords({"wydios"})
         ->setTooltip("The Wydios badge a chatter wears, next to their name.")
         ->addTo(layout);
+    SettingWidget::checkbox("moddex", s.showBadgesModdex)
+        ->addKeywords({"moddex", "mod dex"})
+        ->setTooltip("The badge someone picked on moddex.tv to wear in chat.")
+        ->addTo(layout);
     SettingWidget::checkbox("StreamNook", s.showBadgesStreamNook)
         ->addKeywords({"streamnook", "nook"})
         ->setTooltip("The badge a StreamNook member wears: member, supporter, "

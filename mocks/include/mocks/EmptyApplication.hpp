@@ -230,6 +230,11 @@ public:
         return nullptr;
     }
 
+    ModdexBadges *getModdexBadges() override
+    {
+        return nullptr;
+    }
+
     SolrinoBadges *getSolrinoBadges() override
     {
         assert(!"getSolrinoBadges was called without being initialized");

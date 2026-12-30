@@ -1,0 +1,1 @@
+- Added moddex badges. The badge someone picked on moddex.tv shows next to their name and changes live. Turn them on in Settings > General > Visible badges.

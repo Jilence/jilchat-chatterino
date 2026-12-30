@@ -24,6 +24,7 @@
 #include "providers/folhinha/FolhinhaBadges.hpp"
 #include "providers/homies/HomiesBadges.hpp"
 #include "providers/jilchat/JilChatBadges.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/sevenoverlay/SevenOverlayBadges.hpp"
 #include "providers/seventv/SeventvBadges.hpp"
 #include "providers/seventv/SeventvPersonalEmotes.hpp"
@@ -192,6 +193,11 @@ public:
         return &this->sevenOverlayBadges;
     }
 
+    ModdexBadges *getModdexBadges() override
+    {
+        return &this->moddexBadges;
+    }
+
     SolrinoBadges *getSolrinoBadges() override
     {
         return &this->solrinoBadges;
@@ -236,6 +242,7 @@ public:
     NullBackend sound;
     ChatleeBadges chatleeBadges;
     SevenOverlayBadges sevenOverlayBadges;
+    ModdexBadges moddexBadges;
     SolrinoBadges solrinoBadges;
     StreamNookBadges streamNookBadges;
     WydiosBadges wydiosBadges;

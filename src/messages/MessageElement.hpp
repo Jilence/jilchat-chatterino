@@ -56,7 +56,7 @@ enum class MessageElementFlag : int64_t {
     ChannelPointReward = (1LL << 8),
     ChannelPointRewardImage = ChannelPointReward | EmoteImage,
 
-    // unused: (1LL << 10),
+    BadgeModdex = (1LL << 10),
 
     BitsStatic = (1LL << 11),
     BitsAnimated = (1LL << 12),
@@ -124,7 +124,7 @@ enum class MessageElementFlag : int64_t {
         BadgeFfzAp | BadgeDankChat | BadgeJilChat | BadgeChatsen |
         BadgeBluzyrino | BadgeBadgeHQ | BadgeLimerino | BadgeJiltv |
         BadgeStreamNook | BadgeSolrino | BadgeWydios | BadgeChatlee |
-        BadgeEnhancer | BadgeBChat | BadgeSevenOverlay,
+        BadgeEnhancer | BadgeBChat | BadgeSevenOverlay | BadgeModdex,
 
     ChannelName = (1LL << 20),
 

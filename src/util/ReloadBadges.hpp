@@ -16,8 +16,8 @@ struct Message;
 using MessagePtr = std::shared_ptr<const Message>;
 
 /// Loads the badges of the third-party providers again (Homies, FolhinhaBot,
-/// Moltorino, JilChat, Bluzyrino, DankChat, Solrino, BChat, StreamNook,
-/// Chatterino,
+/// Moltorino, JilChat, Bluzyrino, DankChat, Solrino, BChat, moddex,
+/// StreamNook, Chatterino,
 /// FrankerFaceZ, FFZ:AP, Chatsen).
 ///
 /// Only the providers whose badges are set to be shown are loaded. Each of

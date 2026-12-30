@@ -63,6 +63,7 @@
 #include "providers/jilchat/JilChatBadges.hpp"
 #include "providers/jilchat/JilChatDailyQuote.hpp"
 #include "providers/limerino/LimerinoBadges.hpp"
+#include "providers/moddex/ModdexBadges.hpp"
 #include "providers/moltorino/MoltorinoAuth.hpp"
 #include "providers/moltorino/MoltorinoSupporterBadges.hpp"
 #include "providers/potat/PotatCommands.hpp"
@@ -244,6 +245,7 @@ Application::Application(Settings &_settings, const Paths &paths,
     , bchatBadges(new BChatBadges)
     , wydiosBadges(new WydiosBadges)
     , sevenOverlayBadges(new SevenOverlayBadges)
+    , moddexBadges(new ModdexBadges)
     , chatleeBadges(new ChatleeBadges)
     , streamNookBadges(new StreamNookBadges)
     , chatsenBadges(new ChatsenBadges)
@@ -332,6 +334,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->badgeHQBadges->initialize();
     this->wydiosBadges->initialize();
     this->sevenOverlayBadges->initialize();
+    this->moddexBadges->initialize();
     this->moltorinoSupporterBadges->initialize();
     this->jilChatBadges->initialize();
     this->bluzyrinoBadges->initialize();
@@ -654,6 +657,12 @@ SevenOverlayBadges *Application::getSevenOverlayBadges()
 {
     assert(this->sevenOverlayBadges);
     return this->sevenOverlayBadges.get();
+}
+
+ModdexBadges *Application::getModdexBadges()
+{
+    assert(this->moddexBadges);
+    return this->moddexBadges.get();
 }
 
 SolrinoBadges *Application::getSolrinoBadges()
@@ -1025,6 +1034,7 @@ void Application::stop()
     this->bchatBadges.reset();
     this->wydiosBadges.reset();
     this->sevenOverlayBadges.reset();
+    this->moddexBadges.reset();
     this->streamNookBadges.reset();
     this->chatsenBadges.reset();
     this->enhancerBadges.reset();
