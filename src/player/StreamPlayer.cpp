@@ -45,6 +45,8 @@ StreamPlayer::StreamPlayer(std::shared_ptr<const PlayerChannel> channel,
     , options_(std::move(options))
     , frames_(std::make_shared<FrameSink>())
 {
+    this->clock_.start();
+
     this->retryTimer_.setSingleShot(true);
     QObject::connect(&this->retryTimer_, &QTimer::timeout, this,
                      &StreamPlayer::find);
@@ -150,6 +152,16 @@ const QString &StreamPlayer::errorMessage() const
 bool StreamPlayer::isAd() const
 {
     return this->active_ && this->active_->isAd();
+}
+
+std::optional<double> StreamPlayer::latency() const
+{
+    if (!this->active_ || !this->clockStart_ || this->isAd() ||
+        (this->state_ != State::Playing && this->state_ != State::Buffering))
+    {
+        return std::nullopt;
+    }
+    return this->active_->latency(*this->clockStart_ + this->clock_.elapsed());
 }
 
 const PlayerOptions &StreamPlayer::options() const
@@ -382,6 +394,8 @@ void StreamPlayer::startPipeline(const HlsVariant &variant)
             }
         },
         Qt::QueuedConnection);
+    QObject::connect(pipeline, &StreamPipeline::serverTimeLoaded, this,
+                     &StreamPlayer::updateServerTime);
     QObject::connect(pipeline, &StreamPipeline::changed, this,
                      [this, pipeline] {
                          if (this->active_.get() == pipeline)
@@ -446,6 +460,15 @@ void StreamPlayer::stop()
     this->qualityTimer_.stop();
     this->pending_.reset();
     this->active_.reset();
+}
+
+void StreamPlayer::updateServerTime(int64_t time)
+{
+    // The playlists always contain the time when the stream was opened, even if
+    // they're loaded later (after a pause or in another quality). An old time
+    // can only be too early, so the latest result is the closest one.
+    const auto start = time - this->clock_.elapsed();
+    this->clockStart_ = std::max(this->clockStart_.value_or(start), start);
 }
 
 void StreamPlayer::updateState()

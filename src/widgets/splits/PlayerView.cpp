@@ -42,6 +42,9 @@ constexpr int CONTROLS_HEIGHT = 32;
 constexpr int VOLUME_BAR_WIDTH = 64;
 /// Hide some controls if the player is narrower than this
 constexpr int NARROW_WIDTH = 220;
+/// The latency needs a bit more room
+constexpr int LATENCY_MIN_WIDTH = 300;
+constexpr auto LATENCY_INTERVAL = 1s;
 
 QString qualityName(const HlsVariant &variant)
 {
@@ -161,11 +164,18 @@ public:
         , playButton_(makeButton(u"pause"_s, u"Pause"_s, this))
         , muteButton_(makeButton(u"volume"_s, u"Mute"_s, this))
         , volumeBar_(new VolumeBar(view->player(), this))
+        , latencyLabel_(new QLabel(this))
         , statusLabel_(new QLabel(this))
         , qualityButton_(makeButton(u"quality"_s, u"Quality"_s, this))
         , fullscreenButton_(makeButton(u"fullscreen"_s, u"Fullscreen"_s, this))
     {
         this->statusLabel_->setStyleSheet(u"color: white"_s);
+        this->latencyLabel_->setStyleSheet(u"color: white"_s);
+        this->latencyLabel_->setToolTip(u"Latency to broadcaster"_s);
+        this->latencyLabel_->setAccessibleName(u"Latency to broadcaster"_s);
+        this->latencyTimer_.setInterval(LATENCY_INTERVAL);
+        QObject::connect(&this->latencyTimer_, &QTimer::timeout, this,
+                         &PlayerControls::updateLatency);
         this->setMouseTracking(true);
 
         auto *layout = new QHBoxLayout(this);
@@ -174,6 +184,7 @@ public:
         layout->addWidget(this->playButton_);
         layout->addWidget(this->muteButton_);
         layout->addWidget(this->volumeBar_);
+        layout->addWidget(this->latencyLabel_);
         layout->addStretch(1);
         layout->addWidget(this->statusLabel_);
         layout->addWidget(this->qualityButton_);
@@ -225,6 +236,7 @@ public:
             status = qualityName(*variant);
         }
         this->statusLabel_->setText(status);
+        this->updateLatency();
         this->qualityButton_->setVisible(!player.variants().empty());
 
         const bool fullscreen = this->view_->isWindow();
@@ -249,6 +261,20 @@ protected:
         const bool narrow = this->width() < NARROW_WIDTH * this->scale();
         this->volumeBar_->setVisible(!narrow);
         this->statusLabel_->setVisible(!narrow);
+        this->updateLatency();
+    }
+
+    void showEvent(QShowEvent *event) override
+    {
+        BaseWidget::showEvent(event);
+        this->updateLatency();
+        this->latencyTimer_.start();
+    }
+
+    void hideEvent(QHideEvent *event) override
+    {
+        BaseWidget::hideEvent(event);
+        this->latencyTimer_.stop();
     }
 
     void scaleChangedEvent(float newScale) override
@@ -257,6 +283,9 @@ protected:
         this->statusLabel_->setFont(
             getApp()->getFonts()->getFont(FontStyle::UiMedium, newScale));
         this->statusLabel_->setContentsMargins(0, 0, int(6 * newScale), 0);
+        this->latencyLabel_->setFont(
+            getApp()->getFonts()->getFont(FontStyle::UiMedium, newScale));
+        this->latencyLabel_->setContentsMargins(int(6 * newScale), 0, 0, 0);
     }
 
     void mousePressEvent(QMouseEvent *event) override
@@ -271,13 +300,24 @@ protected:
     }
 
 private:
+    void updateLatency()
+    {
+        const auto latency = this->view_->player().latency();
+        this->latencyLabel_->setText(latency ? u"%1s"_s.arg(*latency, 0, 'f', 2)
+                                             : QString{});
+        this->latencyLabel_->setVisible(
+            latency && this->width() >= LATENCY_MIN_WIDTH * this->scale());
+    }
+
     PlayerView *view_;
     SvgButton *playButton_;
     SvgButton *muteButton_;
     VolumeBar *volumeBar_;
+    QLabel *latencyLabel_;
     QLabel *statusLabel_;
     SvgButton *qualityButton_;
     SvgButton *fullscreenButton_;
+    QTimer latencyTimer_;
 };
 
 PlayerView::PlayerView(std::shared_ptr<const PlayerChannel> channel,

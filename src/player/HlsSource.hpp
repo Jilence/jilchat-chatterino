@@ -32,6 +32,8 @@ public:
     void start();
 
 Q_SIGNALS:
+    /// See HlsMediaPlaylist::serverTime
+    void serverTimeLoaded(int64_t time);
     /// @param header Must be decoded before the segment (can be empty)
     void segmentLoaded(const chatterino::HlsSegment &segment,
                        const QByteArray &header, const QByteArray &data);

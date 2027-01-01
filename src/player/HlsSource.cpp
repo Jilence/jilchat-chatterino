@@ -72,6 +72,10 @@ void HlsSource::loadPlaylist()
                 return;
             }
             this->playlistFailures_ = 0;
+            if (playlist->serverTime)
+            {
+                Q_EMIT this->serverTimeLoaded(*playlist->serverTime);
+            }
             this->handlePlaylist(*playlist);
         })
         .onError([this](const NetworkResult &result) {

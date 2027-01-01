@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <QByteArray>
 #include <QString>
 #include <QStringView>
 #include <QUrl>
@@ -51,6 +52,9 @@ struct HlsMediaPlaylist {
     std::vector<HlsSegment> segments;
     /// Number of segments at the end that are still being created
     size_t nPrefetch = 0;
+    /// The server's clock when the stream was opened, in milliseconds since
+    /// the epoch. It stays the same in later playlists.
+    std::optional<int64_t> serverTime;
     bool ended = false;
 };
 
@@ -62,6 +66,15 @@ std::vector<HlsVariant> parseHlsVariants(QStringView text, const QUrl &baseUrl);
 /// Parses the segments of a single quality
 std::optional<HlsMediaPlaylist> parseHlsMediaPlaylist(QStringView text,
                                                       const QUrl &baseUrl);
+
+/// When the server received the start of a segment from the broadcaster, in
+/// milliseconds since the epoch.
+///
+/// It's part of the metadata inside of the segment and what the player of the
+/// website uses for the latency. The times in the playlist
+/// (EXT-X-PROGRAM-DATE-TIME) can't be used: they count the video, so they fall
+/// behind the clock with everything that got lost.
+std::optional<int64_t> findReceiveTime(const QByteArray &segment);
 
 /// Picks the quality to play.
 ///

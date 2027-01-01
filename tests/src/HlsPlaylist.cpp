@@ -287,3 +287,33 @@ TEST(HlsPlaylist, PickEmpty)
     ASSERT_NE(picked, nullptr);
     EXPECT_EQ(picked->name, u"audio_only");
 }
+
+TEST(HlsPlaylist, ParseServerTime)
+{
+    const auto playlist = parseHlsMediaPlaylist(uR"(#EXTM3U
+#EXT-X-MEDIA-SEQUENCE:1
+#EXT-X-DATERANGE:ID="playlist-creation-1798560668",CLASS="timestamp",START-DATE="2026-12-29T16:11:08.593Z",END-ON-NEXT=YES,X-SERVER-TIME="1798560668.59"
+#EXTINF:2.000,live
+1.ts
+)",
+                                                BASE_URL);
+    ASSERT_TRUE(playlist.has_value());
+    EXPECT_EQ(playlist->serverTime, 1798560668590);
+
+    const auto without = parseHlsMediaPlaylist(u"#EXTM3U\n", BASE_URL);
+    ASSERT_TRUE(without.has_value());
+    EXPECT_FALSE(without->serverTime.has_value());
+}
+
+TEST(HlsPlaylist, FindReceiveTime)
+{
+    EXPECT_EQ(
+        findReceiveTime(
+            R"(G@ID3 TXXX segmentmetadata {"cmd":"ld_lat_data","broadc_r":0,"broadc_s":0,"ingest_r":1798560683275,"ingest_s":0,"transc_r":1798560683342})"),
+        1798560683342);
+    EXPECT_FALSE(findReceiveTime({}).has_value());
+    EXPECT_FALSE(findReceiveTime("no metadata").has_value());
+    EXPECT_FALSE(findReceiveTime(R"({"transc_r":0,"transc_s":0,"a":1})"));
+    // cut off
+    EXPECT_FALSE(findReceiveTime(R"({"transc_r":17985606)").has_value());
+}

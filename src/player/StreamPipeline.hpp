@@ -11,8 +11,10 @@
 #include <QObject>
 #include <QTimer>
 
+#include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
 
 namespace chatterino {
 
@@ -49,8 +51,14 @@ public:
 
     /// How many seconds are loaded but weren't played yet
     double buffered() const;
+    /// How many seconds ago Twitch received what's being played from the
+    /// broadcaster, or nothing if the stream doesn't say
+    /// @param now The time of the server in milliseconds since the epoch
+    std::optional<double> latency(int64_t now) const;
 
 Q_SIGNALS:
+    /// See HlsMediaPlaylist::serverTime
+    void serverTimeLoaded(int64_t time);
     /// Activating this starts playing right away
     void ready();
     /// #isStalled or #isAd changed
@@ -70,10 +78,18 @@ private:
         bool isAd = false;
     };
 
+    struct LoadedSegment {
+        int64_t sequence = 0;
+        double duration = 0;
+        /// See #findReceiveTime
+        std::optional<int64_t> receiveTime;
+    };
+
     void handleSegment(const HlsSegment &segment, const QByteArray &header,
                        const QByteArray &data);
     void correctDuration(int64_t sequence, double difference);
     bool addPart(const HlsSegment &segment);
+    void dropPlayedSegments();
     void playNextPart();
     void playFirstPart();
     void check();
@@ -85,6 +101,9 @@ private:
     HlsSource source_;
     /// The first one is being played, the others come after it
     std::deque<Part> parts_;
+    /// The segments in #parts_ that weren't completely played yet. The last
+    /// one ends where the buffered video ends.
+    std::deque<LoadedSegment> segments_;
     QByteArray header_;
 
     QTimer checkTimer_;

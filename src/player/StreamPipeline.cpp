@@ -8,6 +8,8 @@
 #include "player/FrameSink.hpp"
 #include "player/PlaybackSession.hpp"
 
+#include <iterator>
+
 namespace {
 
 using namespace std::chrono_literals;
@@ -41,6 +43,8 @@ StreamPipeline::StreamPipeline(HlsVariant variant,
                      &StreamPipeline::handleSegment);
     QObject::connect(&this->source_, &HlsSource::durationCorrected, this,
                      &StreamPipeline::correctDuration);
+    QObject::connect(&this->source_, &HlsSource::serverTimeLoaded, this,
+                     &StreamPipeline::serverTimeLoaded);
     QObject::connect(&this->source_, &HlsSource::ended, this, [this] {
         this->sourceEnded_ = true;
         if (this->parts_.empty())
@@ -118,6 +122,39 @@ double StreamPipeline::buffered() const
     return total;
 }
 
+std::optional<double> StreamPipeline::latency(int64_t now) const
+{
+    if (this->parts_.empty() || !this->parts_.front().ready)
+    {
+        return std::nullopt;
+    }
+
+    // go back from the end of what's loaded to what's being played
+    auto remaining = this->buffered();
+    for (auto it = this->segments_.rbegin(); it != this->segments_.rend(); ++it)
+    {
+        remaining -= it->duration;
+        // the position isn't exact, so this can be a bit more than all
+        if (remaining > 0 && std::next(it) != this->segments_.rend())
+        {
+            continue;
+        }
+        if (!it->receiveTime)
+        {
+            return std::nullopt;
+        }
+        // `-remaining` seconds of this segment were played already
+        const auto latency =
+            (static_cast<double>(now - *it->receiveTime) / 1000.0) + remaining;
+        if (latency < 0)
+        {
+            return std::nullopt;
+        }
+        return latency;
+    }
+    return std::nullopt;
+}
+
 void StreamPipeline::handleSegment(const HlsSegment &segment,
                                    const QByteArray &header,
                                    const QByteArray &data)
@@ -142,10 +179,41 @@ void StreamPipeline::handleSegment(const HlsSegment &segment,
         this->parts_.back().session->append(header, 0);
     }
     this->parts_.back().session->append(data, segment.duration);
+    this->segments_.emplace_back(LoadedSegment{
+        .sequence = segment.sequence,
+        .duration = segment.duration,
+        .receiveTime = findReceiveTime(data),
+    });
+    this->dropPlayedSegments();
+}
+
+void StreamPipeline::dropPlayedSegments()
+{
+    double total = 0;
+    for (const auto &segment : this->segments_)
+    {
+        total += segment.duration;
+    }
+    // keep one more, the position isn't that exact
+    const auto buffered = this->buffered();
+    while (this->segments_.size() > 2 &&
+           total - this->segments_[0].duration - this->segments_[1].duration >
+               buffered)
+    {
+        total -= this->segments_.front().duration;
+        this->segments_.pop_front();
+    }
 }
 
 void StreamPipeline::correctDuration(int64_t sequence, double difference)
 {
+    for (auto &segment : this->segments_)
+    {
+        if (segment.sequence == sequence)
+        {
+            segment.duration += difference;
+        }
+    }
     for (auto it = this->parts_.rbegin(); it != this->parts_.rend(); ++it)
     {
         if (it->sequence <= sequence)
