@@ -265,7 +265,7 @@
             "loginName": "pajlada",
             "messageText": "AutoMod: Held a message for Matched 1 blocked term \"cmonBruh\": foo cmonBruh bar",
             "searchText": "pajlada pajlada foo cmonBruh bar Matched 1 blocked term \"cmonBruh\" Read only",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {
             },

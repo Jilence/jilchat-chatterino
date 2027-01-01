@@ -151,7 +151,7 @@
             "loginName": "uint128",
             "messageText": "uint128 has removed zneix as a VIP of this channel. ",
             "searchText": "uint128 has removed zneix as a VIP of this channel. ",
-            "timeoutUser": "zneix",
+            "targetUser": "zneix",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {
             },

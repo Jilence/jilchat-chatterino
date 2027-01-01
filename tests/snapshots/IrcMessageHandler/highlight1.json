@@ -111,7 +111,7 @@
             "loginName": "ignoreduser",
             "messageText": "my-highlight",
             "searchText": "ignoreduser  ignoreduser: my-highlight ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-09-20T20:47:19Z",
             "twitchBadgeInfos": {
             },

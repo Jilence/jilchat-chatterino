@@ -77,8 +77,8 @@
             "loginName": "",
             "messageText": "Message from blocked user (show user)",
             "searchText": "Message from blocked user (show user)",
+            "targetUser": "",
             "timestamp": "2024-09-18T20:54:15Z",
-            "timeoutUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

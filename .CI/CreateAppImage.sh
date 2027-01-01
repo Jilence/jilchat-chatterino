@@ -65,6 +65,16 @@ if [ -z "$desktop_file_name" ]; then
 fi
 desktop_file_base=$(basename "$desktop_file_name")
 
+# Boost.JSON depends on Boost.Charconv, which lives in a custom prefix in the Docker image
+# whose RPATH is stripped by `make install`. Copy it into appdir/usr/lib and expose it on
+# LD_LIBRARY_PATH so linuxdeployqt can resolve it.
+boost_charconv_path=$(ldd "$app_binary" | awk '/libboost_charconv\.so\./ { print $3; exit }')
+if [ -n "$boost_charconv_path" ] && [ -f "$boost_charconv_path" ]; then
+    mkdir -p appdir/usr/lib
+    cp -L "$boost_charconv_path" appdir/usr/lib/
+    export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$(pwd)/appdir/usr/lib"
+fi
+
 cp "$chatterino_dir"/resources/icon.png ./appdir/"$app_executable".png
 
 linuxdeployqt_path="${LINUXDEPLOYQT_PATH:-linuxdeployqt-x86_64.AppImage}"

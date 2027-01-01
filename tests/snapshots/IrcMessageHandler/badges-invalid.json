@@ -245,7 +245,7 @@
             "loginName": "badgy",
             "messageText": "badge",
             "searchText": "badgy  badgy: badge ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-09-19T16:40:56Z",
             "twitchBadgeInfos": {
                 "subscriber": "27"

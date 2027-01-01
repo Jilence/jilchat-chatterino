@@ -94,4 +94,4 @@ CheckOptions:
     value: true
 
   - key: cppcoreguidelines-pro-bounds-avoid-unchecked-container-access.ExcludeClasses
-    value: ^QJson(Object|Array|Value)
+    value: "^QJson(Object|Array|Value)|^chatterino::BoostJson"

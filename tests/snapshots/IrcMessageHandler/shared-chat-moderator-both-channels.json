@@ -178,7 +178,7 @@
             "loginName": "nuuls",
             "messageText": "I'm a mod in the current & shared channel",
             "searchText": "nuuls  nuuls: I'm a mod in the current & shared channel ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-10-22T20:00:37Z",
             "twitchBadgeInfos": {
             },

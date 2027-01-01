@@ -217,7 +217,7 @@
             "loginName": "nerixyz",
             "messageText": "AutoMod: Held a message for Blocked link: https://example.com",
             "searchText": "pajlada nerixyz https://example.com Blocked link Read only",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {
             },

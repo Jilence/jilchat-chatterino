@@ -185,7 +185,7 @@
             "loginName": "twitchdev",
             "messageText": "before [Y A Y Yes GIF by Djemilah Birnie] after",
             "searchText": "twitchdev  twitchdev: before [Y A Y Yes GIF by Djemilah Birnie] after ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2026-07-09T21:35:07Z",
             "twitchBadgeInfos": {
                 "subscriber": "30"
