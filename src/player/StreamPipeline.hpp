@@ -30,8 +30,10 @@ class StreamPipeline final : public QObject
     Q_OBJECT
 
 public:
+    /// @param lowLatency Stay as close to live as possible. Hiccups of the
+    ///                   connection are more likely to be seen.
     StreamPipeline(HlsVariant variant, std::shared_ptr<FrameSink> frames,
-                   QObject *parent = nullptr);
+                   bool lowLatency, QObject *parent = nullptr);
     ~StreamPipeline() override;
     StreamPipeline(const StreamPipeline &) = delete;
     StreamPipeline(StreamPipeline &&) = delete;
@@ -63,7 +65,7 @@ Q_SIGNALS:
     void ready();
     /// #isStalled or #isAd changed
     void changed();
-    /// Playing takes so far behind live that it's better to start again
+    /// This is so far behind live that it's better to start again
     void tooFarBehind();
     /// The broadcaster stopped the stream and everything was played
     void ended();
@@ -86,9 +88,11 @@ private:
     };
 
     void handleSegment(const HlsSegment &segment, const QByteArray &header,
-                       const QByteArray &data);
+                       const QByteArray &data, bool complete);
+    void continueSegment(const QByteArray &data, double duration);
     void correctDuration(int64_t sequence, double difference);
-    bool addPart(const HlsSegment &segment);
+    bool addPart(const HlsSegment &segment, bool complete);
+    void checkReady();
     void dropPlayedSegments();
     void playNextPart();
     void playFirstPart();
@@ -98,6 +102,7 @@ private:
 
     HlsVariant variant_;
     std::shared_ptr<FrameSink> frames_;
+    bool lowLatency_;
     HlsSource source_;
     /// The first one is being played, the others come after it
     std::deque<Part> parts_;
@@ -109,6 +114,8 @@ private:
     QTimer checkTimer_;
     QElapsedTimer sinceProgress_;
     double lastBuffered_ = 0;
+    /// How much has to be there to (re)start with low latency
+    double lowLatencyBuffer_;
 
     int volume_ = 0;
     bool muted_ = true;

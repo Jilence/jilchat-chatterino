@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <memory>
+#include <optional>
 
 namespace chatterino {
 
@@ -23,9 +24,13 @@ class PlaybackSession : public QObject
     Q_OBJECT
 
 public:
+    /// @param probeSize How many bytes can be read to find out what's in the
+    ///                  stream. By default, this depends on what's appended
+    ///                  first, so that has to be a complete segment.
     /// @returns nullptr if this build doesn't include the player
     static std::unique_ptr<PlaybackSession> create(
-        std::shared_ptr<FrameSink> frames);
+        std::shared_ptr<FrameSink> frames,
+        std::optional<qsizetype> probeSize = {});
 
     /// @param duration In seconds
     virtual void append(const QByteArray &data, double duration) = 0;

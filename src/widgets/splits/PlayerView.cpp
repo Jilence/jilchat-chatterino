@@ -480,6 +480,15 @@ void PlayerView::addQualityItems(QMenu *menu)
     {
         add(qualityName(variant), variant.name);
     }
+
+    menu->addSeparator();
+    auto *lowLatency = menu->addAction(u"Low latency"_s);
+    lowLatency->setCheckable(true);
+    lowLatency->setChecked(this->player_->options().lowLatency);
+    lowLatency->setToolTip(
+        u"Less delay, but hiccups of your connection are more likely"_s);
+    QObject::connect(lowLatency, &QAction::triggered, this->player_.get(),
+                     &StreamPlayer::setLowLatency);
 }
 
 void PlayerView::paintEvent(QPaintEvent * /*event*/)

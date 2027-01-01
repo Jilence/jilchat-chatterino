@@ -22,6 +22,8 @@ struct PlayerOptions {
     /// 0 to 100
     int volume = 50;
     bool muted = false;
+    /// Play with less delay, but also less buffer
+    bool lowLatency = true;
 
     bool operator==(const PlayerOptions &) const = default;
 };

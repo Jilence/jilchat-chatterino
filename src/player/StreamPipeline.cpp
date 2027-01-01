@@ -8,6 +8,7 @@
 #include "player/FrameSink.hpp"
 #include "player/PlaybackSession.hpp"
 
+#include <algorithm>
 #include <iterator>
 
 namespace {
@@ -24,6 +25,20 @@ constexpr double RESUME_BUFFERED_SECONDS = 2.0;
 /// Normally, there are about 4 seconds. This gets more with every hiccup.
 constexpr double MAX_BUFFERED_SECONDS = 14.0;
 
+// The same with low latency. It starts with a small buffer, which grows with
+// every hiccup.
+constexpr double LOW_LATENCY_MIN_BUFFERED_SECONDS = 0.1;
+constexpr double LOW_LATENCY_START_SECONDS = 1.0;
+constexpr double LOW_LATENCY_BUFFER_STEP = 0.5;
+constexpr double LOW_LATENCY_MAX_START_SECONDS = 3.0;
+/// The connection is only too slow if even this much wasn't enough
+constexpr double LOW_LATENCY_TOO_SLOW_SECONDS = 2.0;
+
+/// How much is read of an incomplete segment to find out what's in it. It has
+/// to contain some audio, which comes after the first (big) picture.
+constexpr double PROBE_SECONDS = 1.5;
+constexpr int64_t MIN_PROBE_SIZE = 64LL * 1024;
+
 /// If nothing was played for this long (even though it could), it's stuck
 constexpr auto STUCK_TIMEOUT = 8s;
 
@@ -33,14 +48,18 @@ namespace chatterino {
 
 StreamPipeline::StreamPipeline(HlsVariant variant,
                                std::shared_ptr<FrameSink> frames,
-                               QObject *parent)
+                               bool lowLatency, QObject *parent)
     : QObject(parent)
     , variant_(std::move(variant))
     , frames_(std::move(frames))
-    , source_(this->variant_.url)
+    , lowLatency_(lowLatency)
+    , source_(this->variant_.url, lowLatency)
+    , lowLatencyBuffer_(LOW_LATENCY_START_SECONDS)
 {
     QObject::connect(&this->source_, &HlsSource::segmentLoaded, this,
                      &StreamPipeline::handleSegment);
+    QObject::connect(&this->source_, &HlsSource::segmentContinued, this,
+                     &StreamPipeline::continueSegment);
     QObject::connect(&this->source_, &HlsSource::durationCorrected, this,
                      &StreamPipeline::correctDuration);
     QObject::connect(&this->source_, &HlsSource::serverTimeLoaded, this,
@@ -103,6 +122,11 @@ bool StreamPipeline::isStalled() const
 
 bool StreamPipeline::isTooSlow() const
 {
+    if (this->lowLatency_ &&
+        this->lowLatencyBuffer_ < LOW_LATENCY_TOO_SLOW_SECONDS)
+    {
+        return false;
+    }
     return this->stalled_ && !this->parts_.empty() &&
            this->parts_.front().ready && !this->parts_.front().isAd;
 }
@@ -157,7 +181,7 @@ std::optional<double> StreamPipeline::latency(int64_t now) const
 
 void StreamPipeline::handleSegment(const HlsSegment &segment,
                                    const QByteArray &header,
-                                   const QByteArray &data)
+                                   const QByteArray &data, bool complete)
 {
     if (this->failed_)
     {
@@ -171,7 +195,7 @@ void StreamPipeline::handleSegment(const HlsSegment &segment,
         {
             this->parts_.back().session->finish();
         }
-        if (!this->addPart(segment))
+        if (!this->addPart(segment, complete))
         {
             return;
         }
@@ -185,6 +209,39 @@ void StreamPipeline::handleSegment(const HlsSegment &segment,
         .receiveTime = findReceiveTime(data),
     });
     this->dropPlayedSegments();
+    this->checkReady();
+}
+
+void StreamPipeline::continueSegment(const QByteArray &data, double duration)
+{
+    if (this->failed_ || this->parts_.empty() || this->segments_.empty())
+    {
+        return;
+    }
+
+    this->parts_.back().session->append(data, duration);
+    auto &segment = this->segments_.back();
+    segment.duration += duration;
+    if (!segment.receiveTime)
+    {
+        segment.receiveTime = findReceiveTime(data);
+    }
+    this->checkReady();
+}
+
+void StreamPipeline::checkReady()
+{
+    if (this->ready_ || this->parts_.empty() || !this->parts_.front().ready)
+    {
+        return;
+    }
+    if (this->lowLatency_ && !this->parts_.front().session->isFinished() &&
+        this->buffered() < this->lowLatencyBuffer_)
+    {
+        return;
+    }
+    this->ready_ = true;
+    Q_EMIT this->ready();
 }
 
 void StreamPipeline::dropPlayedSegments()
@@ -224,9 +281,18 @@ void StreamPipeline::correctDuration(int64_t sequence, double difference)
     }
 }
 
-bool StreamPipeline::addPart(const HlsSegment &segment)
+bool StreamPipeline::addPart(const HlsSegment &segment, bool complete)
 {
-    auto session = PlaybackSession::create(this->frames_);
+    std::optional<qsizetype> probeSize;
+    if (!complete)
+    {
+        const auto bytesPerSecond =
+            static_cast<double>(this->variant_.bandwidth) / 8.0;
+        probeSize =
+            std::max(static_cast<int64_t>(bytesPerSecond * PROBE_SECONDS),
+                     MIN_PROBE_SIZE);
+    }
+    auto session = PlaybackSession::create(this->frames_, probeSize);
     if (session == nullptr)
     {
         this->fail("Can't create a player");
@@ -258,11 +324,7 @@ bool StreamPipeline::addPart(const HlsSegment &segment)
             {
                 this->playFirstPart();
             }
-            if (!this->ready_)
-            {
-                this->ready_ = true;
-                Q_EMIT this->ready();
-            }
+            this->checkReady();
         },
         Qt::QueuedConnection);
     QObject::connect(
@@ -292,6 +354,7 @@ bool StreamPipeline::addPart(const HlsSegment &segment)
 
 void StreamPipeline::playNextPart()
 {
+    const bool wasAd = this->isAd();
     this->parts_.pop_front();
     this->sinceProgress_.restart();
 
@@ -313,6 +376,12 @@ void StreamPipeline::playNextPart()
         this->playFirstPart();
     }
     Q_EMIT this->changed();
+
+    if (this->lowLatency_ && wasAd && !this->isAd())
+    {
+        // ads are loaded in advance, so the stream after them is, too
+        Q_EMIT this->tooFarBehind();
+    }
 }
 
 void StreamPipeline::playFirstPart()
@@ -336,9 +405,12 @@ void StreamPipeline::check()
 
     auto &session = *this->parts_.front().session;
     const auto buffered = session.buffered();
+    const auto resumeAt =
+        this->lowLatency_ ? this->lowLatencyBuffer_ : RESUME_BUFFERED_SECONDS;
+    const auto pauseAt = this->lowLatency_ ? LOW_LATENCY_MIN_BUFFERED_SECONDS
+                                           : MIN_BUFFERED_SECONDS;
     const bool canPlay = session.isFinished() ||
-                         buffered >= (this->stalled_ ? RESUME_BUFFERED_SECONDS
-                                                     : MIN_BUFFERED_SECONDS);
+                         buffered >= (this->stalled_ ? resumeAt : pauseAt);
 
     if (canPlay && this->stalled_)
     {
@@ -349,6 +421,12 @@ void StreamPipeline::check()
     {
         qCDebug(chatterinoPlayer) << "Stalled";
         session.pause();
+        if (this->lowLatency_)
+        {
+            this->lowLatencyBuffer_ =
+                std::min(this->lowLatencyBuffer_ + LOW_LATENCY_BUFFER_STEP,
+                         LOW_LATENCY_MAX_START_SECONDS);
+        }
         this->setStalled(true);
     }
 

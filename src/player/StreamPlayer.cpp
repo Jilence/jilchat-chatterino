@@ -213,6 +213,22 @@ void StreamPlayer::setQuality(const QString &quality)
     Q_EMIT this->optionsChanged();
 }
 
+void StreamPlayer::setLowLatency(bool lowLatency)
+{
+    if (this->options_.lowLatency == lowLatency)
+    {
+        return;
+    }
+    this->options_.lowLatency = lowLatency;
+    if (const auto *pipeline =
+            this->pending_ ? this->pending_.get() : this->active_.get())
+    {
+        // the old one plays until the new one is ready
+        this->startPipeline(HlsVariant(pipeline->variant()));
+    }
+    Q_EMIT this->optionsChanged();
+}
+
 const std::vector<HlsVariant> &StreamPlayer::variants() const
 {
     return this->variants_;
@@ -349,7 +365,8 @@ void StreamPlayer::startPipeline(const HlsVariant &variant)
     qCDebug(chatterinoPlayer)
         << "Loading" << this->channel_->getName() << variant.name;
 
-    this->pending_ = std::make_unique<StreamPipeline>(variant, this->frames_);
+    this->pending_ = std::make_unique<StreamPipeline>(
+        variant, this->frames_, this->options_.lowLatency);
     auto *pipeline = this->pending_.get();
     pipeline->setVolume(this->options_.volume, this->options_.muted);
 

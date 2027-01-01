@@ -77,6 +77,7 @@ public:
     void setMuted(bool muted);
     /// @param quality Name of an HlsVariant or empty for automatic
     void setQuality(const QString &quality);
+    void setLowLatency(bool lowLatency);
 
     /// Sorted from best to worst, empty if they're not known yet
     const std::vector<HlsVariant> &variants() const;
