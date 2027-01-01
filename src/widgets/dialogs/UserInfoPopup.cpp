@@ -1361,7 +1361,7 @@ public:
         this->setFixedHeight(100);
     }
 
-    /// Called whenever the banner is shown or hidden
+    /// Called whenever the banner is shown, hidden or resized
     void setOnVisibility(std::function<void()> onVisibility)
     {
         this->onVisibility_ = std::move(onVisibility);
@@ -1396,41 +1396,53 @@ protected:
         {
             this->setFixedHeight(h);
         }
+        if (this->onVisibility_)
+        {
+            this->onVisibility_();
+        }
     }
 
     void paintEvent(QPaintEvent * /*event*/) override
     {
+        // Drawn into a layer that is rounded once at the end. Rounding each
+        // step would leave a brighter line along the edge.
+        const auto dpr = this->devicePixelRatioF();
+        QPixmap layer((QSizeF(this->size()) * dpr).toSize());
+        layer.setDevicePixelRatio(dpr);
+        layer.fill(Qt::black);
+        {
+            QPainter p(&layer);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            if (!this->pixmap_.isNull())
+            {
+                const auto size = this->pixmap_.size().scaled(
+                    this->size(), Qt::KeepAspectRatioByExpanding);
+                QRect target(QPoint(0, 0), size);
+                target.moveCenter(this->rect().center());
+                p.drawPixmap(target, this->pixmap_);
+            }
+
+            if (getSettings()->usercardBannerDisplayMode ==
+                QStringLiteral("background"))
+            {
+                // Darkened so the name stays readable, and fading out into
+                // the usercard whatever its background is
+                p.fillRect(this->rect(), QColor(0, 0, 0, 100));
+                p.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+                QLinearGradient fade(0, 0, 0, this->height());
+                fade.setColorAt(0.0, QColor(0, 0, 0, 235));
+                fade.setColorAt(0.4, QColor(0, 0, 0, 125));
+                fade.setColorAt(1.0, QColor(0, 0, 0, 0));
+                p.fillRect(QRect({0, 0}, this->size() + QSize(1, 1)), fade);
+            }
+        }
+
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform);
-
         QPainterPath clip;
         clip.addRoundedRect(QRectF(this->rect()), 8, 8);
         painter.setClipPath(clip);
-        painter.fillRect(this->rect(), Qt::black);
-
-        if (!this->pixmap_.isNull())
-        {
-            const auto size = this->pixmap_.size().scaled(
-                this->size(), Qt::KeepAspectRatioByExpanding);
-            QRect target(QPoint(0, 0), size);
-            target.moveCenter(this->rect().center());
-            painter.drawPixmap(target, this->pixmap_);
-        }
-
-        if (getSettings()->usercardBannerDisplayMode ==
-            QStringLiteral("background"))
-        {
-            // Darkened, and fading into the usercard so the name stays
-            // readable
-            painter.fillRect(this->rect(), QColor(0, 0, 0, 100));
-
-            QLinearGradient gradient(0, 0, 0, this->height());
-            gradient.setColorAt(0.0, QColor(15, 15, 15, 20));
-            gradient.setColorAt(0.4, QColor(15, 15, 15, 130));
-            gradient.setColorAt(1.0, QColor(15, 15, 15, 255));
-            painter.fillRect(this->rect(), gradient);
-        }
+        painter.drawPixmap(0, 0, layer);
     }
 
 private:
@@ -1484,13 +1496,17 @@ protected:
         {
             this->setFixedHeight(h);
         }
+        if (this->onChange_)
+        {
+            this->onChange_();
+        }
     }
 
 public:
-    /// Gets whether the banner is shown (the header pads its content then).
-    void setOnHeight(std::function<void(int)> onHeight)
+    /// Called whenever the banner is shown, hidden or resized
+    void setOnChange(std::function<void()> onChange)
     {
-        this->onHeight_ = std::move(onHeight);
+        this->onChange_ = std::move(onChange);
     }
 
     /// `source` gives the banner URL (empty: none); `onChanged` gets whether
@@ -1520,16 +1536,12 @@ protected:
         // Drawn into a layer first, so its lower part can fade out into the
         // usercard whatever the theme's background is
         const auto dpr = this->devicePixelRatioF();
-        QPixmap layer(this->size() * dpr);
+        QPixmap layer((QSizeF(this->size()) * dpr).toSize());
         layer.setDevicePixelRatio(dpr);
         layer.fill(Qt::transparent);
         {
             QPainter p(&layer);
-            p.setRenderHint(QPainter::Antialiasing);
             p.setRenderHint(QPainter::SmoothPixmapTransform);
-            QPainterPath clip;
-            clip.addRoundedRect(QRectF(this->rect()), 8, 8);
-            p.setClipPath(clip);
             const auto size = pixmap.size().scaled(
                 this->size(), Qt::KeepAspectRatioByExpanding);
             QRect target(QPoint(0, 0), size);
@@ -1545,10 +1557,15 @@ protected:
                 fade.setColorAt(0.0, QColor(0, 0, 0, 255));
                 fade.setColorAt(0.45, QColor(0, 0, 0, 255));
                 fade.setColorAt(1.0, QColor(0, 0, 0, 0));
-                p.fillRect(this->rect(), fade);
+                p.fillRect(QRect({0, 0}, this->size() + QSize(1, 1)), fade);
             }
         }
+        // Rounded once at the end, see UsercardBanner
         QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath clip;
+        clip.addRoundedRect(QRectF(this->rect()), 8, 8);
+        painter.setClipPath(clip);
         painter.drawPixmap(0, 0, layer);
     }
 
@@ -1604,9 +1621,9 @@ private:
         });
         this->movie_->start();
         this->show();
-        if (this->onHeight_)
+        if (this->onChange_)
         {
-            this->onHeight_(1);
+            this->onChange_();
         }
         if (this->onChanged_)
         {
@@ -1629,9 +1646,9 @@ private:
             this->buffer_ = nullptr;
         }
         this->hide();
-        if (had && this->onHeight_)
+        if (had && this->onChange_)
         {
-            this->onHeight_(0);
+            this->onChange_();
         }
         if (had && this->onChanged_)
         {
@@ -1641,7 +1658,7 @@ private:
 
     std::function<QString()> source_;
     std::function<void(bool)> onChanged_;
-    std::function<void(int)> onHeight_;
+    std::function<void()> onChange_;
     bool behind_;
     QString url_;
     QBuffer *buffer_ = nullptr;
@@ -1839,22 +1856,35 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
     auto *headLayout = new QHBoxLayout;
     headLayout->setContentsMargins(0, 0, 0, 0);
     headerLayout->addLayout(headLayout, 0, 0);
+    // Holds the picture; on a banner it is at least as high as the banner, so
+    // what follows the picture is below it
+    auto *avatarArea = new QGridLayout;
+    auto *avatarSpace = new QSpacerItem(0, 0);
+    avatarArea->addItem(avatarSpace, 0, 0);
     // On a banner the picture and details keep off its rounded edges
     if (bannerBehind)
     {
-        const auto updatePadding = [this, headLayout] {
-            const bool onBanner = !this->ui_.jiltvBanner->isHidden() ||
-                                  (this->ui_.ivrBanner != nullptr &&
-                                   !this->ui_.ivrBanner->isHidden());
-            const int pad = onBanner ? 10 : 0;
+        const auto updateSpace = [this, headLayout, avatarArea, avatarSpace] {
+            const QWidget *banner = nullptr;
+            if (!this->ui_.jiltvBanner->isHidden())
+            {
+                banner = this->ui_.jiltvBanner;
+            }
+            else if (this->ui_.ivrBanner != nullptr &&
+                     !this->ui_.ivrBanner->isHidden())
+            {
+                banner = this->ui_.ivrBanner;
+            }
+            const int pad = banner != nullptr ? 10 : 0;
             headLayout->setContentsMargins(pad, pad, pad, pad);
+            avatarSpace->changeSize(
+                0, banner != nullptr ? banner->height() - pad : 0);
+            avatarArea->invalidate();
         };
-        this->ui_.jiltvBanner->setOnHeight([updatePadding](int /*shown*/) {
-            updatePadding();
-        });
+        this->ui_.jiltvBanner->setOnChange(updateSpace);
         if (this->ui_.ivrBanner != nullptr)
         {
-            this->ui_.ivrBanner->setOnVisibility(updatePadding);
+            this->ui_.ivrBanner->setOnVisibility(updateSpace);
         }
     }
 
@@ -1867,7 +1897,8 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
         auto *avatarLayout = new QGridLayout(avatarFrame);
         avatarLayout->setContentsMargins(0, 0, 0, 0);
         avatarLayout->setSpacing(0);
-        avatarBox->addWidget(avatarFrame);
+        avatarArea->addWidget(avatarFrame, 0, 0, Qt::AlignTop);
+        avatarBox->addLayout(avatarArea);
 
         auto *avatar = new PixmapButton(nullptr);
         this->ui_.avatarButton = avatar;
