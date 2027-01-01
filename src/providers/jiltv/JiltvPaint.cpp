@@ -1702,7 +1702,9 @@ struct ComposedName {
     ComposedName &operator=(ComposedName &&) = delete;
     ~ComposedName()
     {
-        if (this->pixmap.cacheKey() != 0)
+        // When the program exits, the visible parts may be gone already
+        if (QCoreApplication::instance() != nullptr &&
+            this->pixmap.cacheKey() != 0)
         {
             paintVisiblePixels().remove(this->pixmap.cacheKey());
         }

@@ -1,0 +1,1 @@
+- Fixed a crash on exit. JilChat no longer shows an error window when closing after JilTV paints were drawn.
