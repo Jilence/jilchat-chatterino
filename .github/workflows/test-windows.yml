@@ -119,6 +119,12 @@ jobs:
 
       - name: Build
         run: |
+          # As in build.yml: the runners ship ccache. RapidJSON puts it in front
+          # of every compiler when it finds it, which breaks windows.rc.
+          $env:Path = (
+            $env:Path -split ';' |
+            Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'ccache.exe')) }
+          ) -join ';'
           cmake `
               -G Ninja `
               -DCMAKE_CXX_COMPILER=clang-cl `
