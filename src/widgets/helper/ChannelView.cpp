@@ -3048,12 +3048,17 @@ void ChannelView::initializeSignals()
                     joined += band;
                 }
 #ifdef Q_OS_WIN
+#    ifdef CHATTERINO_CANVAS_PAINTER
+                const bool onCanvas = this->canvasSurface_ != nullptr ||
+                                      this->wgpuSurface_ != nullptr;
+#    else
+                const bool onCanvas = this->wgpuSurface_ != nullptr;
+#    endif
                 // The Windows raster backing store blits the bounding
                 // rectangle of everything flushed at once: emotes at the top
                 // and the bottom of the view cost a blit of the whole view.
                 // Far-apart groups are painted and flushed separately.
-                if (!this->canvasSurface_ && !this->wgpuSurface_ &&
-                    joined.rectCount() > 1)
+                if (!onCanvas && joined.rectCount() > 1)
                 {
                     const auto groups = splitFlushGroups(joined);
                     if (groups.size() > 1)
