@@ -144,11 +144,15 @@ TEST(ChannelViewTest, GoToBottomGeometryUpdatesWhenScaleChanges)
     auto *label = button->findChild<QLabel *>();
     ASSERT_NE(label, nullptr);
 
+    // Before the first change, the label has the default font of the system,
+    // which can be bigger.
+    view.setOverrideScale(1.1F);
+
     const auto initialHeight = button->height();
     const auto initialScrollbarWidth = scrollbar->width();
     const auto initialLabelFontHeight = label->fontMetrics().height();
 
-    view.setOverrideScale(1.5F);
+    view.setOverrideScale(2.0F);
 
     EXPECT_GT(button->height(), initialHeight);
     EXPECT_GT(scrollbar->width(), initialScrollbarWidth);
