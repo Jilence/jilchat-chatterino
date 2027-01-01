@@ -186,7 +186,10 @@ public:
     NodeDescriptor buildDescriptor() const;
     void applyFromDescriptor(const NodeDescriptor &rootNode);
 
+    /// Opens a copy of this tab in a new window.
     void popup();
+    /// Gives `target`, which must be empty, this tab's splits and looks.
+    void copyTo(SplitContainer &target);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

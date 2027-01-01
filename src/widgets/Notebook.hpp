@@ -144,6 +144,10 @@ public:
     void dissolveFolder(TabFolder *folder);
     void closeFolder(TabFolder *folder);
     void folderChanged();
+    /// Opens copies of the folder's tabs in a new window.
+    virtual void popupFolder(TabFolder * /*folder*/)
+    {
+    }
     virtual void addPageToFolder(TabFolder * /*folder*/)
     {
     }
@@ -338,6 +342,7 @@ public:
 
     void addNotebookActionsToMenu(QMenu *menu) override;
     void addPageToFolder(TabFolder *folder) override;
+    void popupFolder(TabFolder *folder) override;
 
     void forEachSplit(const std::function<void(Split *)> &cb);
 

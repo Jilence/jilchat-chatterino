@@ -2742,6 +2742,36 @@ void SplitNotebook::addPageToFolder(TabFolder *folder)
     this->moveToFolder(this->addPage(true)->getTab(), folder);
 }
 
+void SplitNotebook::popupFolder(TabFolder *folder)
+{
+    Window &window =
+        getApp()->getWindows()->createWindow(WindowType::Popup, {});
+    auto &notebook = window.getNotebook();
+    auto *copy = notebook.addFolder(folder->name(), folder->color());
+
+    SplitContainer *selected = nullptr;
+    for (int i = 0; i < this->getPageCount(); i++)
+    {
+        auto *page = dynamic_cast<SplitContainer *>(this->getPageAt(i));
+        if (page == nullptr || page->getTab()->folder() != folder)
+        {
+            continue;
+        }
+        auto *target = notebook.addPage();
+        notebook.moveToFolder(target->getTab(), copy);
+        page->copyTo(*target);
+        if (selected == nullptr || page == this->getSelectedPage())
+        {
+            selected = target;
+        }
+    }
+    if (selected != nullptr)
+    {
+        notebook.select(selected);
+    }
+    window.show();
+}
+
 SplitContainer *SplitNotebook::getOrAddSelectedPage()
 {
     auto *selectedPage = this->getSelectedPage();
