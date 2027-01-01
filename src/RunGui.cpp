@@ -199,12 +199,23 @@ void showLastCrashDialog(const Args &args, const Paths &paths)
 #if defined(NDEBUG) && !defined(CHATTERINO_WITH_CRASHPAD)
 std::chrono::steady_clock::time_point signalsInitTime;
 
-[[noreturn]] void handleSignal(int signum)
+void handleSignal(int signum)
 {
     using namespace std::chrono_literals;
 
+    // Both are gone already if the crash happens while the program exits.
+    // Returning runs the crashing instruction again, this time without this
+    // handler, so the system reports the crash where it happened.
+    auto *app = tryGetApp();
+    auto *crashHandler = app != nullptr ? app->getCrashHandler() : nullptr;
+    if (crashHandler == nullptr)
+    {
+        signal(signum, SIG_DFL);
+        return;
+    }
+
     if (std::chrono::steady_clock::now() - signalsInitTime > 30s &&
-        getApp()->getCrashHandler()->shouldRecover())
+        crashHandler->shouldRecover())
     {
         QProcess proc;
 
