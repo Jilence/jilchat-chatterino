@@ -1746,7 +1746,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
     SettingWidget::checkbox("Display BetterTTV username effect outlines",
                             s.displayBttvUsernameEffectOutlines)
         ->addTo(layout);
-    layout.addButton("Manage hidden 7TV paints...", [this] {
+    layout.addButton("Manage hidden paints...", [this] {
         auto *dialog = new HiddenSeventvPaintsDialog(this);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->show();

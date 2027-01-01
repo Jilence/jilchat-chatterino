@@ -9,12 +9,14 @@
 #include "providers/seventv/paints/UrlPaint.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/WindowManager.hpp"
+#include "util/ChannelNamePaint.hpp"
 #include "util/DebugCount.hpp"
 #include "util/PostToThread.hpp"
 #include "util/Variant.hpp"
 
 #include <QUrlQuery>
 
+#include <algorithm>
 #include <chrono>
 
 namespace {
@@ -155,7 +157,7 @@ std::shared_ptr<Paint> SeventvPaints::getPaint(const QString &userName,
         return nullptr;
     }
 
-    if (!includeHidden && this->hiddenPaintIDs_.contains(it->second->id))
+    if (!includeHidden && this->isHidden(*it->second))
     {
         return nullptr;
     }
@@ -163,45 +165,57 @@ std::shared_ptr<Paint> SeventvPaints::getPaint(const QString &userName,
     return it->second;
 }
 
-bool SeventvPaints::isPaintHidden(const QString &paintID) const
+bool SeventvPaints::isPaintHidden(const Paint &paint) const
 {
     std::shared_lock lock(this->mutex_);
 
-    return this->hiddenPaintIDs_.contains(paintID);
+    return this->isHidden(paint);
 }
 
-void SeventvPaints::hidePaint(const QString &paintID, const QString &paintName)
+bool SeventvPaints::isHidden(const Paint &paint) const
 {
-    if (paintID.isEmpty())
+    if (this->hiddenPaintIDs_.empty())
+    {
+        return false;
+    }
+    const auto it = this->hiddenPaintIDs_.find(paint.sourceName());
+    return it != this->hiddenPaintIDs_.end() && it->second.contains(paint.id);
+}
+
+void SeventvPaints::hidePaint(const Paint &paint)
+{
+    if (paint.id.isEmpty())
     {
         return;
     }
 
+    const SeventvHiddenPaint item{
+        .id = paint.id,
+        .name = paint.name,
+        .source = paint.sourceName(),
+    };
     // Check the vector itself: hiddenPaintIDs_ only catches up once
     // delayedItemsChanged fires.
     auto &hidden = getSettings()->hiddenSevenTVPaints;
-    for (const auto &paint : hidden.raw())
+    if (std::ranges::find(hidden.raw(), item) == hidden.raw().end())
     {
-        if (paint.id == paintID)
-        {
-            return;
-        }
+        hidden.append(item);
     }
-
-    hidden.append({
-        .id = paintID,
-        .name = paintName,
-    });
 }
 
-void SeventvPaints::unhidePaint(const QString &paintID)
+void SeventvPaints::unhidePaint(const Paint &paint)
 {
+    const SeventvHiddenPaint item{
+        .id = paint.id,
+        .name = {},
+        .source = paint.sourceName(),
+    };
     auto &hidden = getSettings()->hiddenSevenTVPaints;
     // Walk backwards so duplicates (e.g. from a hand-edited settings file) are
     // all removed.
     for (auto i = static_cast<int>(hidden.raw().size()) - 1; i >= 0; i--)
     {
-        if (hidden.raw()[i].id == paintID)
+        if (hidden.raw()[i] == item)
         {
             hidden.removeAt(i);
         }
@@ -210,10 +224,10 @@ void SeventvPaints::unhidePaint(const QString &paintID)
 
 void SeventvPaints::updateHiddenPaints()
 {
-    std::unordered_set<QString> ids;
+    std::unordered_map<QString, std::unordered_set<QString>> ids;
     for (const auto &paint : *getSettings()->hiddenSevenTVPaints.readOnly())
     {
-        ids.insert(paint.id);
+        ids[paint.source].insert(paint.id);
     }
 
     {
@@ -228,6 +242,7 @@ void SeventvPaints::updateHiddenPaints()
     // Deferred since this also runs while Application is being constructed.
     postToThread([] {
         getApp()->getWindows()->invalidateChannelViewBuffers();
+        channelNamePaintsChanged().invoke();
     });
 }
 

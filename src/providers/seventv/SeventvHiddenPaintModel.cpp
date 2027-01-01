@@ -25,6 +25,7 @@ void SeventvHiddenPaintModel::getRowFromItem(const SeventvHiddenPaint &item,
                                              std::vector<QStandardItem *> &row)
 {
     setStringItem(row[Column::Name], item.name, false);
+    setStringItem(row[Column::Source], item.source, false);
     setStringItem(row[Column::ID], item.id, false);
 }
 

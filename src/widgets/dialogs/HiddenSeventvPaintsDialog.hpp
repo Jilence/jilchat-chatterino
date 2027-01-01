@@ -8,7 +8,7 @@
 
 namespace chatterino {
 
-/// Lists the 7TV paints hidden from chat and lets the user unhide them.
+/// Lists the paints hidden from chat and lets the user unhide them.
 class HiddenSeventvPaintsDialog final : public QDialog
 {
 public:

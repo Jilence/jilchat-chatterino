@@ -727,12 +727,13 @@ bool usernamePaintsEnabled()
 }
 
 std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
-                                     const QString &channel)
+                                     const QString &channel, bool includeHidden)
 {
     const auto source = getSettings()->usernamePaintSource.getEnum();
     const bool jiltv = !kick && getSettings()->enableJiltv;
-    const auto jiltvPaint = [&] {
-        return Jiltv::instance().paint(userName, channel);
+    const auto *seventv = getApp()->getSeventvPaints();
+    const auto shown = [&](const std::shared_ptr<Paint> &paint) {
+        return paint && (includeHidden || !seventv->isPaintHidden(*paint));
     };
 
     // Automatic draws a JilTV paint before a 7TV or BetterTTV one
@@ -740,7 +741,8 @@ std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
                              source == UsernamePaintSource::Automatic;
     if (jiltv && jiltvBefore)
     {
-        if (auto paint = jiltvPaint())
+        if (auto paint = Jiltv::instance().paint(userName, channel);
+            shown(paint))
         {
             return paint;
         }
@@ -753,7 +755,7 @@ std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
     if (source == UsernamePaintSource::SevenTV ||
         source == UsernamePaintSource::Automatic)
     {
-        auto paint = getApp()->getSeventvPaints()->getPaint(userName, kick);
+        auto paint = seventv->getPaint(userName, kick, includeHidden);
         if (paint)
         {
             return paint;
@@ -762,7 +764,8 @@ std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
     if (!kick && (source == UsernamePaintSource::BetterTTV ||
                   source == UsernamePaintSource::Automatic))
     {
-        if (auto paint = BttvUsernameEffects::instance().getPaint(userName))
+        if (auto paint = BttvUsernameEffects::instance().getPaint(userName);
+            shown(paint))
         {
             return paint;
         }

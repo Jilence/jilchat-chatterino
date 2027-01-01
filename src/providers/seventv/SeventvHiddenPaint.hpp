@@ -11,15 +11,18 @@
 
 namespace chatterino {
 
-/// A 7TV paint the user chose not to render.
+/// A paint the user chose not to render.
 struct SeventvHiddenPaint {
     QString id;
     /// Display name at the time the paint was hidden.
     QString name;
+    /// Where the paint is from (Paint::sourceName). Each service has its own
+    /// IDs.
+    QString source = QStringLiteral("7TV");
 
     bool operator==(const SeventvHiddenPaint &other) const
     {
-        return this->id == other.id;
+        return this->id == other.id && this->source == other.source;
     }
 };
 
@@ -36,6 +39,7 @@ struct Serialize<chatterino::SeventvHiddenPaint> {
 
         chatterino::rj::set(ret, "id", value.id, a);
         chatterino::rj::set(ret, "name", value.name, a);
+        chatterino::rj::set(ret, "source", value.source, a);
 
         return ret;
     }
@@ -60,6 +64,8 @@ struct Deserialize<chatterino::SeventvHiddenPaint> {
             return {};
         }
         chatterino::rj::getSafe(value, "name", paint.name);
+        // Missing in settings from when only 7TV paints could be hidden
+        chatterino::rj::getSafe(value, "source", paint.source);
 
         return paint;
     }

@@ -37,14 +37,17 @@ public:
     /// A paint added with addPaint, or nullptr.
     std::shared_ptr<Paint> getPaintById(const QString &paintID) const;
 
-    bool isPaintHidden(const QString &paintID) const;
+    /// Whether the user hid `paint`. Works for JilTV and BetterTTV paints, too.
+    bool isPaintHidden(const Paint &paint) const;
     /// Must be called from the GUI thread.
-    void hidePaint(const QString &paintID, const QString &paintName);
+    void hidePaint(const Paint &paint);
     /// Must be called from the GUI thread.
-    void unhidePaint(const QString &paintID);
+    void unhidePaint(const Paint &paint);
 
 private:
     void updateHiddenPaints();
+    /// `mutex_` must be locked.
+    bool isHidden(const Paint &paint) const;
 
     mutable std::shared_mutex mutex_;
 
@@ -54,7 +57,8 @@ private:
 
     std::unordered_map<QString, std::shared_ptr<Paint>> knownPaints_;
 
-    std::unordered_set<QString> hiddenPaintIDs_;
+    /// Source -> IDs of its hidden paints
+    std::unordered_map<QString, std::unordered_set<QString>> hiddenPaintIDs_;
 
     pajlada::Signals::SignalHolder signalHolder_;
 };
