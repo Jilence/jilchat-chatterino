@@ -61,7 +61,7 @@ set_target_properties(jiltv_core PROPERTIES
 )
 # system libraries Rust's std needs
 if(WIN32)
-    set_property(TARGET jiltv_core PROPERTY INTERFACE_LINK_LIBRARIES ws2_32 userenv ntdll bcrypt advapi32)
+    set_property(TARGET jiltv_core PROPERTY INTERFACE_LINK_LIBRARIES ws2_32 userenv ntdll bcrypt advapi32 synchronization)
 elseif(APPLE)
     set_property(TARGET jiltv_core PROPERTY INTERFACE_LINK_LIBRARIES "-framework CoreFoundation" "-framework Security" iconv)
 else()

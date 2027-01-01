@@ -48,7 +48,7 @@ set_target_properties(jiltv_render PROPERTIES
     INTERFACE_COMPILE_DEFINITIONS CHATTERINO_WGPU_RENDERER
 )
 if(WIN32)
-    set_property(TARGET jiltv_render PROPERTY INTERFACE_LINK_LIBRARIES kernel32 ntdll userenv ws2_32 dbghelp)
+    set_property(TARGET jiltv_render PROPERTY INTERFACE_LINK_LIBRARIES kernel32 ntdll userenv ws2_32 dbghelp synchronization)
 elseif(APPLE)
     set_property(TARGET jiltv_render PROPERTY INTERFACE_LINK_LIBRARIES
         "-framework Metal" "-framework QuartzCore" "-framework CoreGraphics" "-framework Foundation" "-framework AppKit" objc)
