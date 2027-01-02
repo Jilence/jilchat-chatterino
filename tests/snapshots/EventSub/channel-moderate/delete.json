@@ -166,7 +166,7 @@
             "messageText": "testaccount_420 deleted a message from testaccount_420: asd",
             "searchText": "testaccount_420 deleted a message from testaccount_420: asd",
             "timestamp": "2024-05-14T12:31:47Z",
-            "timeoutUser": "testaccount_420",
+            "targetUser": "testaccount_420",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

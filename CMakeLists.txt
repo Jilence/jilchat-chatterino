@@ -63,9 +63,16 @@ set(CHATTERINO_EXTRA_BUILD_STRING "" CACHE STRING "Provide an extra string to sh
 
 set(USE_ALTERNATE_LINKER "" CACHE STRING "Use alternate linker. Leave empty for system default. CMake 3.29 users can use CMAKE_LINKER_TYPE instead.")
 
+if(NOT DEFINED Boost_USE_STATIC_LIBS)
+    # We prefer to default to Boost static libs
+    # Users/packagers can still disable this with -DBoost_USE_STATIC_LIBS=Off
+    message(STATUS "Enabling Boost static libs. Disable with -DBoost_USE_STATIC_LIBS=Off")
+    set(Boost_USE_STATIC_LIBS ON)
+endif()
+
 if(BUILD_EMBED)
     # chatterino-embed is a shared library that needs all its sources to be
-    # compiled with -fPIC. Because many of our libraries will be statically 
+    # compiled with -fPIC. Because many of our libraries will be statically
     # linked, this enables PIC globally.
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
@@ -472,6 +479,27 @@ endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if (MSVC)
+    # Change flags for RelWithDebInfo
+
+    # Default: "/debug /INCREMENTAL"
+    # Changes:
+    #   - Disable incremental linking to reduce padding
+    #   - Enable all optimizations - by default when /DEBUG is specified,
+    #     these optimizations will be disabled. We need /DEBUG to generate a PDB.
+    # See https://gitlab.kitware.com/cmake/cmake/-/issues/20812 for more details.
+    set(CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO "/DEBUG /INCREMENTAL:NO /OPT:REF,ICF,LBR")
+
+    # Use the function inlining level from 'Release' mode (2).
+    string(REPLACE "/Ob1" "/Ob2" CMAKE_CXX_FLAGS_RELWITHDEBINFO "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}")
+
+    # Configure warnings
+
+    # Someone adds /W3 before we add /W4.
+    # This makes sure, only /W4 is specified.
+    string(REPLACE "/W3" "/W4" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+endif()
 
 # Generate resource files
 include(cmake/resources/generate_resources.cmake)

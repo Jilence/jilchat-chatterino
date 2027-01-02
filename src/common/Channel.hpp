@@ -134,7 +134,7 @@ public:
     size_t messageLimit() const;
 
     void addSystemMessage(const QString &contents);
-    void addSystemMessage(const QString &contents, const QString &timeoutUser);
+    void addSystemMessage(const QString &contents, const QString &targetUser);
 
     /// While set, addSystemMessage(contents) hands the text to it first; if
     /// it returns true the message is not added (e.g. collected for a

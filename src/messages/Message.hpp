@@ -59,7 +59,10 @@ struct Message {
     QString displayName;
     QString localizedName;
     QString userID;
-    QString timeoutUser;
+    /// The username of the user being banned, warned, modded, etc.
+    /// For chat clears, this is the moderator who cleared chat.
+    /// For message deletions, this is the author of the deleted message.
+    QString targetUser;
     QString channelName;
     QString sharedChatSourceId;
     QColor usernameColor;

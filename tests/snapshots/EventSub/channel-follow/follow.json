@@ -87,7 +87,7 @@
             "loginName": "",
             "messageText": "cool_user followed the channel. ",
             "searchText": "cool_user followed the channel. ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {
             },

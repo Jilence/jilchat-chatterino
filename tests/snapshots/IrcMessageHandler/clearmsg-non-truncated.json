@@ -106,7 +106,7 @@
             "loginName": "",
             "messageText": "A message from kooby_ was deleted: sup",
             "searchText": "A message from kooby_ was deleted: sup",
-            "timeoutUser": "kooby_",
+            "targetUser": "kooby_",
             "timestamp": "",
             "twitchBadgeInfos": {
             },

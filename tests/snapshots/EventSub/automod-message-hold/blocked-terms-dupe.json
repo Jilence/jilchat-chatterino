@@ -194,7 +194,7 @@
             "loginName": "pajlada",
             "messageText": "foo cmonBruh bar",
             "searchText": "pajlada pajlada foo cmonBruh bar Matched 1 blocked term Read only",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {
             },

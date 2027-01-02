@@ -3,10 +3,11 @@
 # A macOS build for several architectures (CMAKE_OSX_ARCHITECTURES
 # "arm64;x86_64", the universal release) builds the crate once per Rust target
 # and merges the archives with lipo; cargo alone builds only the host
-# architecture, and the other slice's link fails on missing symbols.
+# architecture, and the other slice's link fails on missing symbols. The same
+# goes for a build for only the other architecture.
 function(jiltv_cargo_commands out cargo args env target_dir profile name lib)
     list(LENGTH CMAKE_OSX_ARCHITECTURES _count)
-    if(NOT APPLE OR _count LESS 2)
+    if(NOT APPLE OR _count EQUAL 0 OR CMAKE_OSX_ARCHITECTURES STREQUAL CMAKE_HOST_SYSTEM_PROCESSOR)
         set(${out} COMMAND ${CMAKE_COMMAND} -E env ${env} "${cargo}" ${args} PARENT_SCOPE)
         return()
     endif()

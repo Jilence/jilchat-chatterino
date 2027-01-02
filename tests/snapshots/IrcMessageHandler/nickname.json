@@ -111,7 +111,7 @@
             "loginName": "nickname",
             "messageText": "nickname",
             "searchText": "replacement  nickname: nickname ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2024-09-21T10:53:04Z",
             "twitchBadgeInfos": {
                 "subscriber": "27"

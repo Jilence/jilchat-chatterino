@@ -65,6 +65,7 @@ Channel::Channel(const QString &name, Type type, bool watching)
 
     if (this->isKickChannel())
     {
+        this->platform_ = "kick";
         this->messagePlatform_ = MessagePlatform::Kick;
     }
     else if (this->isYouTubeChannel())
@@ -281,10 +282,10 @@ void Channel::addSystemMessage(const QString &contents)
 }
 
 void Channel::addSystemMessage(const QString &contents,
-                               const QString &timeoutUser)
+                               const QString &targetUser)
 {
     MessageBuilder builder(systemMessage, contents);
-    builder->timeoutUser = timeoutUser;
+    builder->targetUser = targetUser;
     this->addMessage(builder.release(), MessageContext::Original);
 }
 
