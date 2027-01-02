@@ -7,6 +7,8 @@
 #include "player/HlsPlaylist.hpp"
 
 #include <QByteArray>
+#include <QElapsedTimer>
+#include <QNetworkAccessManager>
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
@@ -17,24 +19,43 @@
 #include <map>
 #include <optional>
 
+class QNetworkReply;
+
 namespace chatterino {
 
 /// Downloads one quality of a live stream.
 ///
 /// This starts close to the live edge and emits the segments in order.
+///
+/// With low latency, it starts at the newest segment and emits segments while
+/// they're still being created.
 class HlsSource final : public QObject
 {
     Q_OBJECT
 
 public:
-    explicit HlsSource(QUrl playlistUrl, QObject *parent = nullptr);
+    HlsSource(QUrl playlistUrl, bool lowLatency, QObject *parent = nullptr);
+    ~HlsSource() override;
+    HlsSource(const HlsSource &) = delete;
+    HlsSource(HlsSource &&) = delete;
+    HlsSource &operator=(const HlsSource &) = delete;
+    HlsSource &operator=(HlsSource &&) = delete;
 
     void start();
 
 Q_SIGNALS:
+    /// See HlsMediaPlaylist::serverTime
+    void serverTimeLoaded(int64_t time);
     /// @param header Must be decoded before the segment (can be empty)
+    /// @param complete If not, this is only the start of the segment (and its
+    ///                 duration is that of the start). The rest follows with
+    ///                 #segmentContinued.
     void segmentLoaded(const chatterino::HlsSegment &segment,
-                       const QByteArray &header, const QByteArray &data);
+                       const QByteArray &header, const QByteArray &data,
+                       bool complete);
+    /// More of the last segment was loaded
+    /// @param duration How much longer it's now in seconds
+    void segmentContinued(const QByteArray &data, double duration);
     /// The guessed duration of a segment that was already loaded was wrong
     void durationCorrected(int64_t sequence, double difference);
     /// The broadcaster stopped the stream. All segments were loaded.
@@ -45,11 +66,23 @@ Q_SIGNALS:
 private:
     struct Download {
         HlsSegment segment;
+        /// What wasn't emitted yet
         QByteArray data;
         int attempts = 0;
         bool started = false;
         bool done = false;
         bool skipped = false;
+
+        // only with low latency
+        QNetworkReply *reply = nullptr;
+        /// Started with the first data
+        QElapsedTimer receiving;
+        /// How many seconds of video were received
+        double received = 0;
+        /// How many seconds were emitted, if it was started to be emitted
+        std::optional<double> emitted;
+        /// The connection was lost in the middle
+        bool incomplete = false;
     };
 
     void loadPlaylist();
@@ -57,6 +90,9 @@ private:
     void correctDurations(const HlsMediaPlaylist &playlist);
     void loadSegments();
     void loadSegment(int64_t sequence);
+    void streamSegment(Download &download);
+    static void receive(Download &download);
+    void skipToNext();
     void loadHeader(const QUrl &url);
     void segmentFailed(int64_t sequence);
     void emitLoaded();
@@ -65,6 +101,9 @@ private:
     Download *findDownload(int64_t sequence);
 
     QUrl playlistUrl_;
+    bool lowLatency_;
+    /// NetworkRequest only returns complete responses
+    QNetworkAccessManager network_;
     QTimer pollTimer_;
     int playlistFailures_ = 0;
 

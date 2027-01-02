@@ -1,0 +1,1 @@
+- Added a low latency mode to player splits. Streams play about one to two seconds behind the broadcaster. It is on by default and can be turned off in the quality menu, e.g. for a slow connection.

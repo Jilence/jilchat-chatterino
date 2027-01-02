@@ -182,6 +182,7 @@ SplitDescriptor SplitDescriptor::loadFromJSON(const QJsonObject &root)
             .quality = data["quality"].toString(),
             .volume = std::clamp(data["volume"].toInt(defaults.volume), 0, 100),
             .muted = data["muted"].toBool(defaults.muted),
+            .lowLatency = data["lowLatency"].toBool(defaults.lowLatency),
         };
     }
 
@@ -233,6 +234,7 @@ QJsonObject SplitDescriptor::toJson() const
         data.insert("quality", options.quality);
         data.insert("volume", options.volume);
         data.insert("muted", options.muted);
+        data.insert("lowLatency", options.lowLatency);
     }
     if (!this->autoModChannelFilter_.isEmpty())
     {

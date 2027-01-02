@@ -45,6 +45,8 @@ StreamPlayer::StreamPlayer(std::shared_ptr<const PlayerChannel> channel,
     , options_(std::move(options))
     , frames_(std::make_shared<FrameSink>())
 {
+    this->clock_.start();
+
     this->retryTimer_.setSingleShot(true);
     QObject::connect(&this->retryTimer_, &QTimer::timeout, this,
                      &StreamPlayer::find);
@@ -152,6 +154,16 @@ bool StreamPlayer::isAd() const
     return this->active_ && this->active_->isAd();
 }
 
+std::optional<double> StreamPlayer::latency() const
+{
+    if (!this->active_ || !this->clockStart_ || this->isAd() ||
+        (this->state_ != State::Playing && this->state_ != State::Buffering))
+    {
+        return std::nullopt;
+    }
+    return this->active_->latency(*this->clockStart_ + this->clock_.elapsed());
+}
+
 const PlayerOptions &StreamPlayer::options() const
 {
     return this->options_;
@@ -197,6 +209,22 @@ void StreamPlayer::setQuality(const QString &quality)
     if (this->active_ || this->pending_)
     {
         this->updateQuality();
+    }
+    Q_EMIT this->optionsChanged();
+}
+
+void StreamPlayer::setLowLatency(bool lowLatency)
+{
+    if (this->options_.lowLatency == lowLatency)
+    {
+        return;
+    }
+    this->options_.lowLatency = lowLatency;
+    if (const auto *pipeline =
+            this->pending_ ? this->pending_.get() : this->active_.get())
+    {
+        // the old one plays until the new one is ready
+        this->startPipeline(HlsVariant(pipeline->variant()));
     }
     Q_EMIT this->optionsChanged();
 }
@@ -337,7 +365,8 @@ void StreamPlayer::startPipeline(const HlsVariant &variant)
     qCDebug(chatterinoPlayer)
         << "Loading" << this->channel_->getName() << variant.name;
 
-    this->pending_ = std::make_unique<StreamPipeline>(variant, this->frames_);
+    this->pending_ = std::make_unique<StreamPipeline>(
+        variant, this->frames_, this->options_.lowLatency);
     auto *pipeline = this->pending_.get();
     pipeline->setVolume(this->options_.volume, this->options_.muted);
 
@@ -382,6 +411,8 @@ void StreamPlayer::startPipeline(const HlsVariant &variant)
             }
         },
         Qt::QueuedConnection);
+    QObject::connect(pipeline, &StreamPipeline::serverTimeLoaded, this,
+                     &StreamPlayer::updateServerTime);
     QObject::connect(pipeline, &StreamPipeline::changed, this,
                      [this, pipeline] {
                          if (this->active_.get() == pipeline)
@@ -446,6 +477,15 @@ void StreamPlayer::stop()
     this->qualityTimer_.stop();
     this->pending_.reset();
     this->active_.reset();
+}
+
+void StreamPlayer::updateServerTime(int64_t time)
+{
+    // The playlists always contain the time when the stream was opened, even if
+    // they're loaded later (after a pause or in another quality). An old time
+    // can only be too early, so the latest result is the closest one.
+    const int64_t start = time - this->clock_.elapsed();
+    this->clockStart_ = std::max(this->clockStart_.value_or(start), start);
 }
 
 void StreamPlayer::updateState()

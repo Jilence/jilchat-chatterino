@@ -65,7 +65,9 @@ void showFrame(const QVideoFrame &frame, FrameSink &sink)
 class MediaPlayerSession final : public PlaybackSession
 {
 public:
-    explicit MediaPlayerSession(std::shared_ptr<FrameSink> frames)
+    MediaPlayerSession(std::shared_ptr<FrameSink> frames,
+                       std::optional<qsizetype> probeSize)
+        : probeSize_(probeSize)
     {
         this->player_.setAudioOutput(&this->audio_);
         this->player_.setVideoOutput(&this->video_);
@@ -124,7 +126,8 @@ public:
             // By default, it waits for several seconds of video before it
             // starts, but everything it needs is in the first segment.
             QPlaybackOptions options;
-            options.setProbeSize(data.size() / 4 * 3);
+            options.setProbeSize(
+                this->probeSize_.value_or(data.size() / 4 * 3));
             this->player_.setPlaybackOptions(options);
 #    endif
             this->player_.setSourceDevice(&this->buffer_);
@@ -204,6 +207,7 @@ private:
     QVideoSink video_;
     QMediaPlayer player_;
 
+    std::optional<qsizetype> probeSize_;
     double duration_ = 0;
     bool loaded_ = false;
     bool ready_ = false;
@@ -219,10 +223,11 @@ private:
 namespace chatterino {
 
 std::unique_ptr<PlaybackSession> PlaybackSession::create(
-    [[maybe_unused]] std::shared_ptr<FrameSink> frames)
+    [[maybe_unused]] std::shared_ptr<FrameSink> frames,
+    [[maybe_unused]] std::optional<qsizetype> probeSize)
 {
 #ifdef CHATTERINO_WITH_STREAM_PLAYER
-    return std::make_unique<MediaPlayerSession>(std::move(frames));
+    return std::make_unique<MediaPlayerSession>(std::move(frames), probeSize);
 #else
     return nullptr;
 #endif

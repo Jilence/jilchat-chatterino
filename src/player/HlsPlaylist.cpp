@@ -237,6 +237,13 @@ std::optional<HlsMediaPlaylist> parseHlsMediaPlaylist(QStringView text,
                     .end = start.addMSecs(std::llround(seconds * 1000)),
                 });
             }
+            bool ok = false;
+            const auto serverTime =
+                attributes[u"X-SERVER-TIME"_s].toDouble(&ok);
+            if (ok && serverTime > 0)
+            {
+                playlist.serverTime = std::llround(serverTime * 1000);
+            }
         }
         else if (line == u"#EXT-X-DISCONTINUITY")
         {
@@ -262,6 +269,26 @@ std::optional<HlsMediaPlaylist> parseHlsMediaPlaylist(QStringView text,
     }
 
     return playlist;
+}
+
+std::optional<int64_t> findReceiveTime(const QByteArray &segment)
+{
+    static const QByteArray key = "\"transc_r\":";
+    // milliseconds have this many digits until the year 2286
+    constexpr qsizetype nDigits = 13;
+
+    const auto start = segment.indexOf(key);
+    if (start < 0 || segment.size() < start + key.size() + nDigits)
+    {
+        return std::nullopt;
+    }
+    bool ok = false;
+    const auto time = segment.mid(start + key.size(), nDigits).toLongLong(&ok);
+    if (!ok || time < 1'000'000'000'000)
+    {
+        return std::nullopt;
+    }
+    return time;
 }
 
 const HlsVariant *pickHlsVariant(const std::vector<HlsVariant> &variants,

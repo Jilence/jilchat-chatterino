@@ -11,8 +11,10 @@
 #include <QObject>
 #include <QTimer>
 
+#include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
 
 namespace chatterino {
 
@@ -28,8 +30,10 @@ class StreamPipeline final : public QObject
     Q_OBJECT
 
 public:
+    /// @param lowLatency Stay as close to live as possible. Hiccups of the
+    ///                   connection are more likely to be seen.
     StreamPipeline(HlsVariant variant, std::shared_ptr<FrameSink> frames,
-                   QObject *parent = nullptr);
+                   bool lowLatency, QObject *parent = nullptr);
     ~StreamPipeline() override;
     StreamPipeline(const StreamPipeline &) = delete;
     StreamPipeline(StreamPipeline &&) = delete;
@@ -49,13 +53,19 @@ public:
 
     /// How many seconds are loaded but weren't played yet
     double buffered() const;
+    /// How many seconds ago Twitch received what's being played from the
+    /// broadcaster, or nothing if the stream doesn't say
+    /// @param now The time of the server in milliseconds since the epoch
+    std::optional<double> latency(int64_t now) const;
 
 Q_SIGNALS:
+    /// See HlsMediaPlaylist::serverTime
+    void serverTimeLoaded(int64_t time);
     /// Activating this starts playing right away
     void ready();
     /// #isStalled or #isAd changed
     void changed();
-    /// Playing takes so far behind live that it's better to start again
+    /// This is so far behind live that it's better to start again
     void tooFarBehind();
     /// The broadcaster stopped the stream and everything was played
     void ended();
@@ -70,10 +80,20 @@ private:
         bool isAd = false;
     };
 
+    struct LoadedSegment {
+        int64_t sequence = 0;
+        double duration = 0;
+        /// See #findReceiveTime
+        std::optional<int64_t> receiveTime;
+    };
+
     void handleSegment(const HlsSegment &segment, const QByteArray &header,
-                       const QByteArray &data);
+                       const QByteArray &data, bool complete);
+    void continueSegment(const QByteArray &data, double duration);
     void correctDuration(int64_t sequence, double difference);
-    bool addPart(const HlsSegment &segment);
+    bool addPart(const HlsSegment &segment, bool complete);
+    void checkReady();
+    void dropPlayedSegments();
     void playNextPart();
     void playFirstPart();
     void check();
@@ -82,14 +102,20 @@ private:
 
     HlsVariant variant_;
     std::shared_ptr<FrameSink> frames_;
+    bool lowLatency_;
     HlsSource source_;
     /// The first one is being played, the others come after it
     std::deque<Part> parts_;
+    /// The segments in #parts_ that weren't completely played yet. The last
+    /// one ends where the buffered video ends.
+    std::deque<LoadedSegment> segments_;
     QByteArray header_;
 
     QTimer checkTimer_;
     QElapsedTimer sinceProgress_;
     double lastBuffered_ = 0;
+    /// How much has to be there to (re)start with low latency
+    double lowLatencyBuffer_;
 
     int volume_ = 0;
     bool muted_ = true;

@@ -66,6 +66,9 @@ public:
     bool isRunning() const;
     const QString &errorMessage() const;
     bool isAd() const;
+    /// How many seconds the player is behind the broadcaster, or nothing if
+    /// it's not playing or the stream doesn't say
+    std::optional<double> latency() const;
 
     const PlayerOptions &options() const;
     /// Muted or at 0 volume
@@ -74,6 +77,7 @@ public:
     void setMuted(bool muted);
     /// @param quality Name of an HlsVariant or empty for automatic
     void setQuality(const QString &quality);
+    void setLowLatency(bool lowLatency);
 
     /// Sorted from best to worst, empty if they're not known yet
     const std::vector<HlsVariant> &variants() const;
@@ -101,11 +105,17 @@ private:
     void stop();
     void setState(State state);
     void updateState();
+    void updateServerTime(int64_t time);
     void applyVolume();
 
     std::shared_ptr<const PlayerChannel> channel_;
     PlayerOptions options_;
     std::shared_ptr<FrameSink> frames_;
+
+    /// Runs for as long as the player exists, see #updateServerTime
+    QElapsedTimer clock_;
+    /// The server's time when #clock_ was started
+    std::optional<int64_t> clockStart_;
 
     State state_ = State::Stopped;
     QString errorMessage_;

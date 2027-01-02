@@ -1,0 +1,1 @@
+- Added the latency to player splits. The controls of a stream show next to the volume how many seconds you are behind the broadcaster.

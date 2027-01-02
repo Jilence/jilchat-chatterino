@@ -77,12 +77,14 @@ TEST(PlayerChannel, SaveInLayout)
         .quality = u"720p60"_s,
         .volume = 25,
         .muted = true,
+        .lowLatency = false,
     };
 
     const auto json = descriptor.toJson();
     const auto expected = QJsonObject{
         {"type", "player"},    {"name", "xqc"}, {"platform", "kick"},
         {"quality", "720p60"}, {"volume", 25},  {"muted", true},
+        {"lowLatency", false},
     };
     EXPECT_EQ(json["data"].toObject(), expected);
 
@@ -109,6 +111,7 @@ TEST(PlayerChannel, LoadBrokenLayout)
     EXPECT_EQ(loaded.playerOptions->volume, 100);
     EXPECT_EQ(loaded.playerOptions->quality, u"");
     EXPECT_FALSE(loaded.playerOptions->muted);
+    EXPECT_TRUE(loaded.playerOptions->lowLatency);
 
     // chats don't have any
     const auto chat = SplitDescriptor::loadFromJSON({

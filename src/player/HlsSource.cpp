@@ -8,9 +8,12 @@
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
 
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QStringBuilder>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 
@@ -33,24 +36,41 @@ constexpr int SEGMENT_TIMEOUT_MS = 15'000;
 /// If the numbers go back by more than this, it's a new broadcast
 constexpr int64_t MAX_SEQUENCE_JUMP_BACK = 10;
 
-int pollDelayMs(const HlsMediaPlaylist &playlist)
+/// The first data has at least this much video
+constexpr double MIN_RECEIVED_SECONDS = 0.01;
+
+int pollDelayMs(const HlsMediaPlaylist &playlist, bool lowLatency)
 {
     const double duration =
         playlist.segments.empty() ? 2 : playlist.segments.back().duration;
-    return static_cast<int>(std::clamp(duration * 750, 500.0, 4000.0));
+    return static_cast<int>(
+        std::clamp(duration * (lowLatency ? 400 : 750), 500.0, 4000.0));
 }
 
 }  // namespace
 
 namespace chatterino {
 
-HlsSource::HlsSource(QUrl playlistUrl, QObject *parent)
+HlsSource::HlsSource(QUrl playlistUrl, bool lowLatency, QObject *parent)
     : QObject(parent)
     , playlistUrl_(std::move(playlistUrl))
+    , lowLatency_(lowLatency)
 {
     this->pollTimer_.setSingleShot(true);
     QObject::connect(&this->pollTimer_, &QTimer::timeout, this,
                      &HlsSource::loadPlaylist);
+}
+
+HlsSource::~HlsSource()
+{
+    // these are still running when #network_ is destroyed
+    for (const auto &download : this->downloads_)
+    {
+        if (download.reply != nullptr)
+        {
+            download.reply->disconnect(this);
+        }
+    }
 }
 
 void HlsSource::start()
@@ -72,6 +92,10 @@ void HlsSource::loadPlaylist()
                 return;
             }
             this->playlistFailures_ = 0;
+            if (playlist->serverTime)
+            {
+                Q_EMIT this->serverTimeLoaded(*playlist->serverTime);
+            }
             this->handlePlaylist(*playlist);
         })
         .onError([this](const NetworkResult &result) {
@@ -103,8 +127,15 @@ void HlsSource::handlePlaylist(const HlsMediaPlaylist &playlist)
         const auto nComplete = segments.size() - playlist.nPrefetch;
         const auto nStart =
             segments.back().isAd ? START_SEGMENTS_AD : START_SEGMENTS;
+        // The newest segment starts about now. The server answers as soon as
+        // there's something, so this is as close as it gets.
+        const bool startAtNewest = this->lowLatency_ &&
+                                   playlist.nPrefetch > 0 &&
+                                   !segments.back().isAd;
         const auto liveSequence =
-            segments[nComplete - std::min(nComplete, nStart)].sequence;
+            startAtNewest
+                ? segments.back().sequence
+                : segments[nComplete - std::min(nComplete, nStart)].sequence;
 
         if (!this->nextSequence_)
         {
@@ -149,7 +180,7 @@ void HlsSource::handlePlaylist(const HlsMediaPlaylist &playlist)
     this->streamEnded_ = playlist.ended;
     if (!this->streamEnded_)
     {
-        this->pollTimer_.start(pollDelayMs(playlist));
+        this->pollTimer_.start(pollDelayMs(playlist, this->lowLatency_));
     }
 
     this->loadSegments();
@@ -215,6 +246,12 @@ void HlsSource::loadSegment(int64_t sequence)
     }
     download->attempts++;
 
+    if (this->lowLatency_)
+    {
+        this->streamSegment(*download);
+        return;
+    }
+
     NetworkRequest(download->segment.url)
         .caller(this)
         .timeout(SEGMENT_TIMEOUT_MS)
@@ -235,6 +272,80 @@ void HlsSource::loadSegment(int64_t sequence)
             this->segmentFailed(sequence);
         })
         .execute();
+}
+
+void HlsSource::streamSegment(Download &download)
+{
+    QNetworkRequest request(download.segment.url);
+    request.setTransferTimeout(SEGMENT_TIMEOUT_MS);
+    auto *reply = this->network_.get(request);
+    download.reply = reply;
+
+    auto isOk = [reply] {
+        return reply->error() == QNetworkReply::NoError &&
+               reply->attribute(QNetworkRequest::HttpStatusCodeAttribute)
+                       .toInt() == 200;
+    };
+
+    const auto sequence = download.segment.sequence;
+    QObject::connect(reply, &QNetworkReply::readyRead, this,
+                     [this, sequence, isOk] {
+                         auto *download = this->findDownload(sequence);
+                         if (download != nullptr && isOk())
+                         {
+                             receive(*download);
+                             this->emitLoaded();
+                         }
+                     });
+    QObject::connect(
+        reply, &QNetworkReply::finished, this, [this, reply, sequence, isOk] {
+            reply->deleteLater();
+            auto *download = this->findDownload(sequence);
+            if (download == nullptr)
+            {
+                return;
+            }
+
+            if (isOk())
+            {
+                receive(*download);
+            }
+            download->reply = nullptr;
+
+            if (!isOk())
+            {
+                qCDebug(chatterinoPlayer) << "Failed to load segment"
+                                          << sequence << reply->errorString();
+                if (!download->emitted)
+                {
+                    download->data.clear();
+                    download->receiving.invalidate();
+                    download->received = 0;
+                    this->segmentFailed(sequence);
+                    return;
+                }
+                // the start is already being played, so it can't be repeated
+                download->incomplete = true;
+            }
+            download->done = true;
+            this->emitLoaded();
+            this->loadSegments();
+        });
+}
+
+void HlsSource::receive(Download &download)
+{
+    if (!download.receiving.isValid())
+    {
+        download.receiving.start();
+    }
+    download.data += download.reply->readAll();
+    // It's sent as fast as it's created, so this is how much there is. If it
+    // was already complete, it's only for a moment too little.
+    download.received =
+        std::clamp(static_cast<double>(download.receiving.elapsed()) / 1000.0,
+                   MIN_RECEIVED_SECONDS,
+                   std::max(download.segment.duration, MIN_RECEIVED_SECONDS));
 }
 
 void HlsSource::segmentFailed(int64_t sequence)
@@ -290,23 +401,53 @@ void HlsSource::loadHeader(const QUrl &url)
         .execute();
 }
 
+void HlsSource::skipToNext()
+{
+    this->downloads_.pop_front();
+    if (this->downloads_.empty())
+    {
+        this->gap_ = true;
+    }
+    else
+    {
+        this->downloads_.front().segment.discontinuity = true;
+    }
+}
+
 void HlsSource::emitLoaded()
 {
-    while (!this->stopped_ && !this->downloads_.empty() &&
-           this->downloads_.front().done)
+    while (!this->stopped_ && !this->downloads_.empty())
     {
         auto &download = this->downloads_.front();
+        const bool done = download.done;
+        // #Download::data is only set early with low latency
+        if (!done && download.data.isEmpty())
+        {
+            break;
+        }
         if (download.skipped)
         {
-            this->downloads_.pop_front();
-            if (this->downloads_.empty())
+            this->skipToNext();
+            continue;
+        }
+
+        if (download.emitted)
+        {
+            const auto total = done && !download.incomplete
+                                   ? download.segment.duration
+                                   : download.received;
+            const auto duration = total - *download.emitted;
+            download.emitted = total;
+            const auto data = std::exchange(download.data, {});
+            if (download.incomplete)
             {
-                this->gap_ = true;
+                this->skipToNext();
             }
-            else
+            else if (done)
             {
-                this->downloads_.front().segment.discontinuity = true;
+                this->downloads_.pop_front();
             }
+            Q_EMIT this->segmentContinued(data, duration);
             continue;
         }
 
@@ -321,9 +462,19 @@ void HlsSource::emitLoaded()
             header = this->header_;
         }
 
+        if (!done)
+        {
+            download.emitted = download.received;
+            auto segment = download.segment;
+            segment.duration = download.received;
+            const auto data = std::exchange(download.data, {});
+            Q_EMIT this->segmentLoaded(segment, header, data, false);
+            continue;
+        }
+
         const auto loaded = std::move(download);
         this->downloads_.pop_front();
-        Q_EMIT this->segmentLoaded(loaded.segment, header, loaded.data);
+        Q_EMIT this->segmentLoaded(loaded.segment, header, loaded.data, true);
     }
 
     if (this->streamEnded_ && this->downloads_.empty() && !this->stopped_)
