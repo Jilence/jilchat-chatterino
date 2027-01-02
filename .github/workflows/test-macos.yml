@@ -101,3 +101,42 @@ jobs:
           cd ../build-test
           ctest --repeat until-pass:4 --output-on-failure
         working-directory: build-test
+
+      # A crash only shows as SEGFAULT above. Also after a green run: a test
+      # that crashed may have passed when it was repeated.
+      - name: Crash reports
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: |
+          sleep 10 # macOS writes the reports in the background
+          python3 - <<'PY'
+          import json, pathlib
+
+          folder = pathlib.Path.home() / "Library/Logs/DiagnosticReports"
+          reports = sorted(folder.glob("chatterino-test*.ips"))
+          print(f"{len(reports)} crash report(s)")
+          for report in reports[-3:]:
+              body = json.loads(report.read_text().split("\n", 1)[1])
+              print(f"\n{report.name}: {body.get('exception')} {body.get('asi', '')}")
+              thread = body["threads"][body.get("faultingThread", 0)]
+              print(f"Thread: {thread.get('name') or thread.get('queue')}")
+              for number, frame in enumerate(thread["frames"]):
+                  image = body["usedImages"][frame["imageIndex"]].get("name", "?")
+                  symbol = frame.get("symbol", hex(frame["imageOffset"]))
+                  source = f"{frame.get('sourceFile', '')}:{frame.get('sourceLine', '')}"
+                  print(f"{number:3} {image}  {symbol}  {source.strip(':')}")
+          PY
+
+      - name: Run crashed tests in the debugger
+        if: failure()
+        timeout-minutes: 5
+        run: |
+          log=Testing/Temporary/LastTestsFailed.log
+          [ -f "$log" ] || exit 0
+          head -n 3 "$log" | cut -d: -f2- | while IFS= read -r name; do
+            for _ in 1 2 3; do
+              lldb --batch -o run -k "thread backtrace all" -k quit -- \
+                  ./bin/chatterino-test --gtest_filter="$name" < /dev/null 2>&1 | tail -n 150
+            done
+          done
+        working-directory: build-test
