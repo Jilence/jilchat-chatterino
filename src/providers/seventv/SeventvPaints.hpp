@@ -40,9 +40,9 @@ public:
     /// Whether the user hid `paint`. Works for JilTV and BetterTTV paints, too.
     bool isPaintHidden(const Paint &paint) const;
     /// Must be called from the GUI thread.
-    void hidePaint(const Paint &paint);
+    static void hidePaint(const Paint &paint);
     /// Must be called from the GUI thread.
-    void unhidePaint(const Paint &paint);
+    static void unhidePaint(const Paint &paint);
 
 private:
     void updateHiddenPaints();

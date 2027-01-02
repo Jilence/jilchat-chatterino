@@ -2156,11 +2156,11 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                     auto *paints = getApp()->getSeventvPaints();
                     if (paints->isPaintHidden(*this->seventvPaint_))
                     {
-                        paints->unhidePaint(*this->seventvPaint_);
+                        SeventvPaints::unhidePaint(*this->seventvPaint_);
                     }
                     else
                     {
-                        paints->hidePaint(*this->seventvPaint_);
+                        SeventvPaints::hidePaint(*this->seventvPaint_);
                     }
                 });
             if (seventvPaintNameButton)
