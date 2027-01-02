@@ -484,7 +484,7 @@ void StreamPlayer::updateServerTime(int64_t time)
     // The playlists always contain the time when the stream was opened, even if
     // they're loaded later (after a pause or in another quality). An old time
     // can only be too early, so the latest result is the closest one.
-    const auto start = time - this->clock_.elapsed();
+    const int64_t start = time - this->clock_.elapsed();
     this->clockStart_ = std::max(this->clockStart_.value_or(start), start);
 }
 
