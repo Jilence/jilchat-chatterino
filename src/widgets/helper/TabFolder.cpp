@@ -324,6 +324,9 @@ void TabFolder::showContextMenu(QPoint position)
     menu->addAction(u"New Tab in Folder"_s, this, [this] {
         this->notebook_->addPageToFolder(this);
     });
+    menu->addAction(u"Popup Folder"_s, this, [this] {
+        this->notebook_->popupFolder(this);
+    });
     menu->addAction(u"Edit Folder…"_s, this, [this] {
         const QPointer<TabFolder> self(this);
         const auto look = TabFolder::askForLook(this->notebook_,

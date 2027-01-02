@@ -967,7 +967,13 @@ void SplitContainer::popup()
 {
     Window &window =
         getApp()->getWindows()->createWindow(WindowType::Popup, {});
-    auto *popupContainer = window.getNotebook().getOrAddSelectedPage();
+    this->copyTo(*window.getNotebook().getOrAddSelectedPage());
+    window.show();
+}
+
+void SplitContainer::copyTo(SplitContainer &target)
+{
+    auto *targetTab = target.getTab();
 
     QJsonObject encodedTab;
     WindowManager::encodeTab(this, true, encodedTab);
@@ -976,22 +982,26 @@ void SplitContainer::popup()
     // custom title
     if (!tab.customTitle_.isEmpty())
     {
-        popupContainer->getTab()->setCustomTitle(tab.customTitle_);
+        targetTab->setCustomTitle(tab.customTitle_);
+    }
+
+    // custom tab color
+    if (const QColor color(tab.customTabColor_); color.isValid())
+    {
+        targetTab->setCustomTabColor(color);
     }
 
     // highlighting on new messages
-    popupContainer->getTab()->setHighlightsEnabled(tab.highlightsEnabled_);
+    targetTab->setHighlightsEnabled(tab.highlightsEnabled_);
 
-    popupContainer->getTab()->setAlwaysShow(tab.alwaysShow_);
-    popupContainer->getTab()->setPinned(tab.pinned_);
+    targetTab->setAlwaysShow(tab.alwaysShow_);
+    targetTab->setPinned(tab.pinned_);
 
     // splits
     if (tab.rootNode_)
     {
-        popupContainer->applyFromDescriptor(*tab.rootNode_);
+        target.applyFromDescriptor(*tab.rootNode_);
     }
-
-    window.show();
 }
 
 NodeDescriptor SplitContainer::buildDescriptorRecursively(

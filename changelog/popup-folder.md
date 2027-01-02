@@ -1,0 +1,1 @@
+- Added Popup Folder. The right-click menu of a tab folder opens all of its tabs in a new window. They stay in the old window, like with "Popup Tab", which now keeps the color of the tab, too.
