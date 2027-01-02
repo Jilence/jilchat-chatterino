@@ -18,6 +18,7 @@ public:
 
     enum Column {
         Name,
+        Source,
         ID,
         COUNT,
     };

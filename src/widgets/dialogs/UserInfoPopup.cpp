@@ -2154,14 +2154,13 @@ UserInfoPopup::UserInfoPopup(bool closeAutomatically, Split *split)
                     }
 
                     auto *paints = getApp()->getSeventvPaints();
-                    if (paints->isPaintHidden(this->seventvPaint_->id))
+                    if (paints->isPaintHidden(*this->seventvPaint_))
                     {
-                        paints->unhidePaint(this->seventvPaint_->id);
+                        SeventvPaints::unhidePaint(*this->seventvPaint_);
                     }
                     else
                     {
-                        paints->hidePaint(this->seventvPaint_->id,
-                                          this->seventvPaint_->name);
+                        SeventvPaints::hidePaint(*this->seventvPaint_);
                     }
                 });
             if (seventvPaintNameButton)
@@ -7221,17 +7220,20 @@ void UserInfoPopup::refreshSeventvPaint()
         return;
     }
 
-    auto paint = this->isTikTok_
-                     ? nullptr
-                     : usernamePaint(this->userName_.toLower(), this->isKick_);
-    const auto source = getSettings()->usernamePaintSource.getEnum();
-    if (!paint && !this->isTikTok_ &&
-        (source == UsernamePaintSource::SevenTV ||
-         source == UsernamePaintSource::Automatic))
+    std::shared_ptr<Paint> paint;
+    if (!this->isTikTok_)
     {
-        // A hidden 7TV paint, so it can be unhidden from here
-        paint = getApp()->getSeventvPaints()->getPaint(
-            this->userName_.toLower(), this->isKick_, true);
+        const auto login = this->userName_.toLower();
+        // JilTV paints can differ per channel
+        const auto channel = this->underlyingChannel_
+                                 ? this->underlyingChannel_->getName()
+                                 : QString();
+        paint = usernamePaint(login, this->isKick_, channel);
+        if (!paint)
+        {
+            // A hidden paint, so it can be unhidden from here
+            paint = usernamePaint(login, this->isKick_, channel, true);
+        }
     }
     this->seventvPaint_ = paint;
 
@@ -7248,11 +7250,7 @@ void UserInfoPopup::refreshSeventvPaint()
         prefixLabel->setText(TEXT_PAINT.arg(paint->sourceName()));
     }
 
-    // Only 7TV paints can be hidden
-    const bool seventv =
-        getApp()->getSeventvPaints()->getPaintById(paint->id) == paint;
-    this->ui_.seventvPaintHideButton->setVisible(seventv);
-    const bool hidden = getApp()->getSeventvPaints()->isPaintHidden(paint->id);
+    const bool hidden = getApp()->getSeventvPaints()->isPaintHidden(*paint);
     this->ui_.seventvPaintHideButton->setText(hidden ? "Unhide" : "Hide");
     this->ui_.seventvPaintHideButton->setToolTip(
         hidden ? "Render this paint in chat again"
@@ -7305,7 +7303,7 @@ void UserInfoPopup::updateSeventvPaintPixmap()
         paint->getPixmap(paintName, font, userColor, size, this->scale(),
                          static_cast<float>(dpr), true, padding);
 
-    const bool hidden = getApp()->getSeventvPaints()->isPaintHidden(paint->id);
+    const bool hidden = getApp()->getSeventvPaints()->isPaintHidden(*paint);
     if (hidden)
     {
         // Dim hidden paints so their state is visible at a glance.

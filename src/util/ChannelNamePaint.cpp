@@ -193,12 +193,13 @@ std::shared_ptr<Paint> channelNamePaint(const QString &login,
         lookup.requested = true;
         lookUpSevenTvPaint(name, roomId);
     }
-    if (lookup.paintId.isEmpty() ||
-        getApp()->getSeventvPaints()->isPaintHidden(lookup.paintId))
+    if (lookup.paintId.isEmpty())
     {
         return nullptr;
     }
-    return getApp()->getSeventvPaints()->getPaintById(lookup.paintId);
+    const auto *paints = getApp()->getSeventvPaints();
+    auto paint = paints->getPaintById(lookup.paintId);
+    return paint && !paints->isPaintHidden(*paint) ? paint : nullptr;
 }
 
 void drawPaintedName(QPainter &painter, const QRectF &rect, const QString &text,

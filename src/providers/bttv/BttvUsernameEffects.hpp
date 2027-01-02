@@ -90,7 +90,9 @@ bool usernamePaintsEnabled();
 /// paint or the BetterTTV username effect, whichever the user chose to see.
 /// `channel` is the login of the channel the name shows in (JilTV outfits
 /// differ per channel); empty when there is none.
+/// Paints the user hid are skipped, unless `includeHidden` is set.
 std::shared_ptr<Paint> usernamePaint(const QString &userName, bool kick,
-                                     const QString &channel = {});
+                                     const QString &channel = {},
+                                     bool includeHidden = false);
 
 }  // namespace chatterino

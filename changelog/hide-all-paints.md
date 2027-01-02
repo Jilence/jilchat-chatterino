@@ -1,0 +1,1 @@
+- Added Hiding JilTV and BTTV paints. Like 7TV paints, they can be hidden with "Hide" next to the paint in the usercard. "Manage hidden paints..." in the General settings lists them all.
