@@ -1,0 +1,2 @@
+- Fixed The heart of followed channels. It is filled and orange again with the new design, in the usercard and above the chat.
+- Fixed Banners behind the usercard. There is no brighter line at their lower edge anymore, and the heart and the button to switch the picture are below the banner.

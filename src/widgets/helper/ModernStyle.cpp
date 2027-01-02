@@ -721,8 +721,8 @@ QString iconPath(const QString &path)
         {"emote", "smile"},
         {"externaltools", "wrench"},
         {"filters", "filter"},
+        // followEnabled keeps its own icon: the filled, orange heart
         {"followDisabled", "heart"},
-        {"followEnabled", "heart"},
         {"game", "gamepad-2"},
         {"heading", "heading"},
         {"hint", "info"},
@@ -790,9 +790,8 @@ QColor iconColor(const QString &path, const Theme &theme)
     {
         return c.danger;
     }
-    if (name == u"followEnabled" || name == u"moderationEnabled" ||
-        name == u"pinEnabled" || name == u"streamerModeEnabled" ||
-        name == u"update")
+    if (name == u"moderationEnabled" || name == u"pinEnabled" ||
+        name == u"streamerModeEnabled" || name == u"update")
     {
         return c.accent;
     }
