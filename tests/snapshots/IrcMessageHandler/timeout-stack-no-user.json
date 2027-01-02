@@ -78,7 +78,7 @@
             "loginName": "",
             "messageText": "twitchdev has been timed out for 10m. ",
             "searchText": "twitchdev has been timed out for 10m. ",
-            "timeoutUser": "twitchdev",
+            "targetUser": "twitchdev",
             "timestamp": "2025-01-15T19:22:44Z",
             "twitchBadgeInfos": {
             },
@@ -197,7 +197,7 @@
             "loginName": "twitchdev",
             "messageText": "1",
             "searchText": "twitchdev  twitchdev: 1 ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2025-01-15T19:22:45Z",
             "twitchBadgeInfos": {
             },
@@ -285,7 +285,7 @@
             "loginName": "",
             "messageText": "twitchdev has been timed out for 10m. (2 times) ",
             "searchText": "twitchdev has been timed out for 10m. (2 times) ",
-            "timeoutUser": "twitchdev",
+            "targetUser": "twitchdev",
             "timestamp": "2025-01-15T19:22:47Z",
             "twitchBadgeInfos": {
             },

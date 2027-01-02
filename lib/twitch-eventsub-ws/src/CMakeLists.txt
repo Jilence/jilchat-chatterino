@@ -64,6 +64,7 @@ target_link_libraries(${PROJECT_NAME}
         Boost::headers
         OpenSSL::SSL
         OpenSSL::Crypto
+        BoostCertify
         )
 
 if("${Boost_VERSION_MAJOR}.${Boost_VERSION_MINOR}.${Boost_VERSION_PATCH}" VERSION_GREATER_EQUAL "1.93.0")
@@ -76,6 +77,7 @@ endif()
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC
     $<$<BOOL:${MSVC}>:BOOST_JSON_NO_LIB>
+    $<$<BOOL:${WIN32}>:_WIN32_WINNT=0x0A00> # Windows 10
     $<$<BOOL:${MSVC}>:BOOST_CONTAINER_NO_LIB>
     QT_NO_KEYWORDS
 )

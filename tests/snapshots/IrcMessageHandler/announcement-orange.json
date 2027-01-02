@@ -214,7 +214,7 @@
             "loginName": "pajlada",
             "messageText": "orange announcement",
             "searchText": "pajlada  pajlada: orange announcement ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2026-04-18T11:15:25Z",
             "twitchBadgeInfos": {
                 "subscriber": "124"

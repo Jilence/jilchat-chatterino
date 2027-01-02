@@ -150,7 +150,7 @@
             "loginName": "snoopythebot",
             "messageText": "-$5",
             "searchText": "snoopythebot  snoopythebot: -$5 ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2022-09-30T02:46:14Z",
             "twitchBadgeInfos": {
                 "subscriber": "3"

@@ -25,7 +25,7 @@ CI builds on `ubuntu-24.04` with Qt 6.9.3 using [install-qt-action](https://gith
 ### Debian 13 (trixie) or later
 
 ```sh
-sudo apt install qt6-base-dev qt6-svg-dev qt6-charts-dev qt6-multimedia-dev qt6-image-formats-plugins libboost-dev libnotify-dev libssl-dev libsecret-1-dev pkg-config cmake g++ git hunspell
+sudo apt install qt6-base-dev qt6-svg-dev qt6-charts-dev qt6-multimedia-dev qt6-image-formats-plugins libboost-dev libnotify-dev libssl-dev libsecret-1-dev pkg-config cmake g++ git libhunspell-dev
 ```
 
 ### Arch Linux

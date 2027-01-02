@@ -147,7 +147,7 @@
             "loginName": "test",
             "messageText": "foo bar baz qox",
             "searchText": "test  test: foo bar baz qox ",
-            "timeoutUser": "",
+            "targetUser": "",
             "timestamp": "2022-09-03T10:31:42Z",
             "twitchBadgeInfos": {
             },

@@ -388,7 +388,8 @@ jobs:
               exit 1
             fi
             cp "$file" "release-files/$name"
-          done < <(find artifacts -type f -print0)
+          # internal-macos-*: the halves the universal macOS build is made of
+          done < <(find artifacts -type f ! -name 'internal-macos-*.tar' -print0)
 
           cd release-files
           shopt -s nullglob

@@ -27,13 +27,13 @@ struct MessageColor {
     MessageColor(const QColor &color);
     MessageColor(Type type_ = Text);
 
-    /// Creates a color that is marked as a user's username color
-    static MessageColor username(const QColor &color);
-
     Type type() const
     {
         return this->type_;
     }
+
+    /// Creates a color that is marked as a user's username color
+    static MessageColor username(const QColor &color);
 
     const QColor &getColor(const MessageColors &colors) const;
 

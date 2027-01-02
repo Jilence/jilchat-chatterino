@@ -242,11 +242,15 @@ void LoggingChannel::addMessage(const MessagePtr &message,
             {
                 rootMessageChatter = message->replyParent->loginName;
             }
-            else
+            else if (message->replyThread)
             {
                 rootMessageChatter = message->replyThread->root()->loginName;
             }
-            messageText.insert(colonIndex + 1, " @" + rootMessageChatter);
+
+            if (!rootMessageChatter.isEmpty())
+            {
+                messageText.insert(colonIndex + 1, " @" + rootMessageChatter);
+            }
         }
     }
     str.append(messageText);

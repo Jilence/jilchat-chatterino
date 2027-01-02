@@ -184,7 +184,7 @@
             "loginName": "uint128",
             "messageText": "uint128 modded supinic. ",
             "searchText": "uint128 modded supinic. ",
-            "timeoutUser": "supinic",
+            "targetUser": "supinic",
             "timestamp": "2024-05-14T12:31:47Z",
             "twitchBadgeInfos": {
             },

@@ -623,7 +623,7 @@ void YouTubeChannel::applyDeletions(const YouTubeLiveChatPage &page,
         builder->flags.set(MessageFlag::System, MessageFlag::Timeout,
                            MessageFlag::ModerationAction,
                            MessageFlag::DoNotTriggerNotification);
-        builder->timeoutUser = channelId;
+        builder->targetUser = channelId;
         builder->timestamp = now;
         builder->platform = MessagePlatform::YouTube;
         builder->channelName = this->getName();
